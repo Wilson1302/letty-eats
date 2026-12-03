@@ -31,12 +31,13 @@ const MOODS = [
   { id: "sweet", label: "Sweet", emoji: "🍯", color: "#e7a33e" },
   { id: "comfort", label: "Comfort", emoji: "🫶", color: "#d06a5a" },
   { id: "light", label: "Light", emoji: "🌤️", color: "#8fb98b" },
-  { id: "fresh", label: "Fresh", emoji: "🍃", color: "#5fae8c" }
+  { id: "fresh", label: "Fresh", emoji: "🍃", color: "#5fae8c" },
+  { id: "snack", label: "Snack", emoji: "🍿", color: "#c7864f" }
 ];
 
 const RULE_TIERS = [
-  { id: "allergies", label: "Allergies", hint: "Never shown. Ever.", icon: "⛔" },
-  { id: "nogo", label: "Can't eat (Crohn's)", hint: "Never shown.", icon: "🚫" },
+  { id: "allergies", label: "Allergies", hint: "Hidden from your feed — filters can miss things, always check labels.", icon: "⛔" },
+  { id: "nogo", label: "Can't eat (Crohn's)", hint: "Hidden from your feed.", icon: "🚫" },
   { id: "flare", label: "Avoid during flares", hint: "Hidden when Flare mode is on.", icon: "🔥" },
   { id: "small", label: "OK in small amounts", hint: "Shown with a little caution tag.", icon: "⚠️" },
   { id: "hates", label: "Just hate it", hint: "Hidden — life's too short.", icon: "🙅‍♀️" },
@@ -103,7 +104,7 @@ function recipeMatches(recipe, term) {
   const groupIds = recipe.groups || [];
   const g = FOOD_GROUPS.find(g => g.id === t || g.label.toLowerCase() === t || (GROUP_ALIASES[t] === g.id));
   if (g && groupIds.includes(g.id)) return t;
-  const hay = (recipe.title + " \n " + (recipe.ingredients || []).join(" \n ")).toLowerCase();
+  const hay = (recipe.title + " \n " + (recipe.ingredients || []).join(" \n ") + " \n " + (recipe.matchExtra || []).join(" \n ")).toLowerCase();
   for (const w of expandTerm(t)) {
     const re = new RegExp("(^|[^a-z])" + escapeRe(w) + "(s|es)?([^a-z]|$)", "i");
     if (re.test(hay)) return w;

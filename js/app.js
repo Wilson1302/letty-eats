@@ -12,7 +12,9 @@ const S = {
   feedMode: "mine", disc: { q: "", cat: "All" },
   trackRange: 30,
   ing: {},                // personal ingredient notebook: name -> { status: good|ok|bad|unsure, note, at }
-  mealGoal: 5
+  mealGoal: 5,
+  hyd: {}, hydGoal: { w: 8, e: 2, on: true },
+  meds: [], medlogs: []
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -29,12 +31,13 @@ const LAB_TESTS = [
 
 /* ---------------- boot ---------------- */
 async function init() {
-  const [ing, mealGoal, rules, flare, favs, name, overrides, recipes, meals, checkins, labs, photos] = await Promise.all([
+  const [hyd, hydGoal, meds, medlogs, ing, mealGoal, rules, flare, favs, name, overrides, recipes, meals, checkins, labs, photos] = await Promise.all([
+    DB.getKV("hydration", {}), DB.getKV("hydGoal", { w: 8, e: 2, on: true }), DB.all("meds"), DB.all("medlogs"),
     DB.getKV("ingredients", {}), DB.getKV("mealGoal", 5),
     DB.getKV("rules", S.rules), DB.getKV("flare", false), DB.getKV("favs", []), DB.getKV("name", ""), DB.getKV("photoOverrides", {}),
     DB.all("recipes"), DB.all("meals"), DB.all("checkins"), DB.all("labs"), DB.all("photos")
   ]);
-  Object.assign(S, { ing, mealGoal, rules: { ...S.rules, ...rules }, flare, favs: new Set(favs), name, photoOverrides: overrides, userRecipes: recipes, meals, checkins, labs });
+  Object.assign(S, { hyd, hydGoal, meds, medlogs, ing, mealGoal, rules: { ...S.rules, ...rules }, flare, favs: new Set(favs), name, photoOverrides: overrides, userRecipes: recipes, meals, checkins, labs });
   photos.forEach(p => { S.photoURL[p.id] = URL.createObjectURL(p.blob); });
   $$(".tab").forEach(b => b.addEventListener("click", () => b.dataset.tab === "add" ? openAddMenu() : go(b.dataset.tab)));
   render();
@@ -79,7 +82,7 @@ function media(r) {
   const fb = `<div class="ph-fallback" style="background:linear-gradient(150deg,hsl(${h} 70% 46%),hsl(${h + 25} 55% 20%))">${esc(r.emoji || "🍽️")}</div>`;
   const pid = photoIdFor(r);
   if (pid && S.photoURL[pid]) return fb + `<img class="ph" src="${S.photoURL[pid]}" alt="">`;
-  if (r.image) return fb + `<img class="ph" src="${esc(r.image)}" alt="" onerror="this.remove()" loading="lazy" referrerpolicy="no-referrer">`;
+  if (r.image) return fb + `<img class="ph${r.storeBought ? " pkg" : ""}" src="${esc(r.image)}" alt="" onerror="this.remove()" loading="lazy" referrerpolicy="no-referrer">`;
   if (r.builtIn) return fb + `<img class="ph" src="images/${esc(r.id)}.jpg" alt="" loading="lazy" onerror="if(!this.dataset.t){this.dataset.t=1;this.src='images/${esc(r.id)}.webp'}else{this.remove()}">`;
   return fb;
 }
@@ -105,7 +108,7 @@ function cautionPills(j) {
 function pillsFor(r, j) {
   const p = [];
   if (j.loved) p.push(`<span class="pill love">💛 You love this</span>`);
-  p.push(`<span class="pill">${r.restaurant ? "🚗 " + esc(r.restaurant) : (EFFORT[r.effort] || "") + (r.time ? " · " + esc(r.time) : "")}</span>`);
+  p.push(`<span class="pill">${r.storeBought ? "🛒 " + esc(r.brand || "Store-bought") : r.restaurant ? "🚗 " + esc(r.restaurant) : (EFFORT[r.effort] || "") + (r.time ? " · " + esc(r.time) : "")}</span>`);
   p.push(cautionPills(j));
   return p.join("");
 }
@@ -150,13 +153,19 @@ function renderFeed() {
   if (S.feedMode === "discover") return renderDiscover();
   const items = visibleRecipes();
   const loved = items.filter(x => x.j.loved), rest = items.filter(x => !x.j.loved);
-  const ordered = [...dailyShuffle(loved), ...dailyShuffle(rest)];
+  // Recipes she's rated 4–5★ float up (stable within the daily shuffle); everything else stays mixed for variety.
+  const starAvg = {}; S.meals.forEach(m => { if (m.recipeId && m.stars) (starAvg[m.recipeId] = starAvg[m.recipeId] || []).push(m.stars); });
+  const fav = x => { const a = starAvg[x.r.id]; return a && a.reduce((p, q) => p + q, 0) / a.length >= 4 ? 1 : 0; };
+  const up = arr => dailyShuffle(arr).sort((p, q) => fav(q) - fav(p));
+  const ordered = [...up(loved), ...up(rest)];
   $("#view").innerHTML = `
     <div class="top">
       <div><h1>${greeting()}${S.name ? ", " + esc(S.name) : ""}</h1><div class="sub">What sounds good?</div></div>
       ${flareChip()}
     </div>
     ${mealCounterHTML()}
+    ${hydrationHTML()}
+    ${medNudgeHTML()}
     ${nudgesHTML()}
     ${buildCardHTML()}
     ${feedSeg()}
@@ -169,7 +178,8 @@ function renderFeed() {
           <button class="heart" data-fav="${esc(r.id)}">${S.favs.has(r.id) ? "❤️" : "🤍"}</button>
         </div>`).join("") || `<div class="empty"><span class="big">🥺</span>Nothing fits the current food rules.${S.flare ? "<br>Try turning Flare mode off, or add more flare-safe recipes." : ""}</div>`}
     </div>`;
-  bindFlare(); bindNudges($("#view")); bindFeedSeg(); bindBuildBits();
+  bindFlare(); bindNudges($("#view")); bindFeedSeg(); bindBuildBits(); bindHydration();
+  $$("[data-medn]").forEach(b => b.onclick = openMeds);
   $$(".card").forEach(c => {
     let last = 0, timer;
     c.addEventListener("click", e => {
@@ -254,6 +264,7 @@ function renderCrave() {
   $("#view").innerHTML = `
     <div class="top"><div><h1>Cravings</h1><div class="sub">Tap what sounds good — mix and match</div></div>${flareChip()}</div>
     ${buildCardHTML()}
+    ${snackCardHTML()}
     <div class="moods">${MOODS.map(m => `<button class="mood ${sel.has(m.id) ? "on" : ""}" data-mood="${m.id}" style="background:linear-gradient(150deg,${m.color},${m.color}55)"><span class="me">${m.emoji}</span>${m.label}</button>`).join("")}</div>
     <div class="seg" id="effortSeg">
       <button data-e="any" class="${S.crave.effort === "any" ? "on" : ""}">Any effort</button>
@@ -263,12 +274,13 @@ function renderCrave() {
     <div class="grid">${items.map(({ r }) => tileHTML(r)).join("")}</div>
     ${items.length ? "" : `<div class="empty"><span class="big">🤷‍♀️</span>No matches for that combo yet.</div>`}`;
   bindFlare(); bindBuildBits();
+  $("#snackCard").onclick = openSnackFinder;
   $$("[data-mood]").forEach(b => b.onclick = () => { const m = b.dataset.mood; sel.has(m) ? sel.delete(m) : sel.add(m); renderCrave(); });
   $$("#effortSeg button").forEach(b => b.onclick = () => { S.crave.effort = b.dataset.e; renderCrave(); });
   bindTiles();
 }
 function tileHTML(r) {
-  return `<button class="tile" data-open="${esc(r.id)}">${media(r)}<div class="shade"></div><div class="t">${esc(r.title)}<small>${EFFORT[r.effort] || ""}${r.time ? " · " + esc(r.time) : ""}</small></div></button>`;
+  return `<button class="tile" data-open="${esc(r.id)}">${media(r)}<div class="shade"></div><div class="t">${esc(r.title)}<small>${r.storeBought ? "🛒 " + esc(r.brand || "Store-bought") : (EFFORT[r.effort] || "") + (r.time ? " · " + esc(r.time) : "")}</small></div></button>`;
 }
 function bindTiles(root = document) { $$("[data-open]", root).forEach(t => t.onclick = () => openRecipe(t.dataset.open)); }
 
@@ -289,7 +301,7 @@ function openSheet(html, { full = false } = {}) {
 /* ---------------- RECIPE DETAIL ---------------- */
 function openRecipe(id) {
   const r = findRecipe(id); if (!r) return;
-  const j = judge(r, S.rules, S.flare, S.ing);
+  const j = r.storeBought ? judgeSnack(r) : judge(r, S.rules, S.flare, S.ing);
   const st = recipeStats(id);
   const hitWords = j.cautions;
   const ingHTML = (r.ingredients || []).map(i => {
@@ -303,19 +315,24 @@ function openRecipe(id) {
   const w = openSheet(`
     <div class="hero">${media(r)}<div class="shade"></div></div>
     <div class="rd">
-      <h1>${esc(r.title)}${r.builtIn ? "" : r.fromMealDB ? '<span class="sample-tag">THEMEALDB</span>' : r.restaurant ? '<span class="sample-tag">MY ORDER</span>' : '<span class="sample-tag">MY RECIPE</span>'}</h1>
-      <div class="facts"><span>${r.restaurant ? "🚗 " + esc(r.restaurant) : EFFORT[r.effort] || ""}</span>${r.time && !r.restaurant ? `<span>⏱ ${esc(r.time)}</span>` : ""}${r.servings ? `<span>🍽 serves ${esc(r.servings)}</span>` : ""}</div>
+      <h1>${esc(r.title)}${r.draft ? '<span class="sample-tag">DRAFT</span>' : ""}${r.builtIn ? "" : r.fromMealDB ? '<span class="sample-tag">THEMEALDB</span>' : r.storeBought ? '<span class="sample-tag">STORE-BOUGHT</span>' : r.restaurant ? '<span class="sample-tag">MY ORDER</span>' : '<span class="sample-tag">MY RECIPE</span>'}</h1>
+      <div class="facts">${r.storeBought ? `${r.brand ? `<span>🏷 ${esc(r.brand)}</span>` : ""}${r.quantity ? `<span>📦 ${esc(r.quantity)}</span>` : ""}` : `<span>${r.restaurant ? "🚗 " + esc(r.restaurant) : EFFORT[r.effort] || ""}</span>${r.time && !r.restaurant ? `<span>⏱ ${esc(r.time)}</span>` : ""}${r.servings ? `<span>🍽 serves ${esc(r.servings)}</span>` : ""}`}</div>
       <div class="pills">${(r.moods || []).map(m => { const mo = MOODS.find(x => x.id === m); return mo ? `<span class="pill">${mo.emoji} ${mo.label}</span>` : ""; }).join("")}${cautionPills(j)}</div>
+      ${r.storeBought ? snackVerdictHTML(r, j) : ""}
       ${statsLine}
       <div class="actions">
         ${r.fromMealDB ? `<button class="btn" id="keepBtn">💛 Add to my recipes</button>` : `<button class="btn" id="favBtn">${S.favs.has(id) ? "❤️ Saved" : "🤍 Save"}</button>`}
         <button class="btn primary" id="ateBtn">✅ I ate this</button>
       </div>
-      <div class="sec">${r.restaurant ? "What's in it" : "Ingredients"} <span class="sec-hint">tap one to rate it</span></div><ul class="ing">${ingHTML}</ul>
+      <div class="sec">${r.storeBought ? "Ingredients (from the label)" : r.restaurant ? "What's in it" : "Ingredients"} <span class="sec-hint">tap one to rate it</span></div><ul class="ing">${ingHTML}</ul>
       ${(r.steps || []).length ? `<div class="sec">${r.restaurant ? "Ordering tips" : "Steps"}</div><ol class="steps">${r.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}
       ${r.tip ? `<div class="tipbox">💡 ${esc(r.tip)}</div>` : ""}
+      ${r.storage ? `<div class="small-print">🧊 <b>Storing leftovers:</b> ${esc(r.storage)}</div>` : ""}
+      ${r.draft ? `<div class="small-print">📝 Draft recipe — not kitchen-tested yet. If you make it, rate it so the good ones rise to the top.</div>` : ""}
       ${notes ? `<div class="sec">My notes</div>${notes}` : ""}
-      ${r.source || r.youtube ? `<div class="sec">Original</div><div class="actions" style="margin-top:0">${r.source ? `<a class="btn ghost" href="${esc(r.source)}" target="_blank" rel="noopener" style="text-decoration:none">🔗 Recipe page</a>` : ""}${r.youtube ? `<a class="btn ghost" href="${esc(r.youtube)}" target="_blank" rel="noopener" style="text-decoration:none">▶️ Video</a>` : ""}</div>` : ""}
+      ${r.source || r.youtube ? `<div class="sec">Original</div><div class="actions" style="margin-top:0">${r.source ? `<a class="btn ghost" href="${esc(r.source)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">🔗 ${r.storeBought ? "Open Food Facts page" : "Recipe page"}</a>` : ""}${r.youtube ? `<a class="btn ghost" href="${esc(r.youtube)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">▶️ Video</a>` : ""}</div>` : ""}
+      ${r.storeBought && (r.traces || []).length ? `<div class="small-print">🏷 <b>May contain:</b> ${esc(r.traces.join(", "))}</div>` : ""}
+      ${r.credit ? `<div class="small-print">📖 ${esc(r.credit)}${r.storeBought ? " Labels change, so always check the package." : ""}</div>` : ""}
       ${r.fromMealDB ? `<div class="small-print">Food groups for this one were auto-guessed: ${(r.groups || []).map(g => GROUP_BY_ID[g]?.emoji + " " + GROUP_BY_ID[g]?.label).join(", ") || "none found"}. Adding it to your recipes lets you fix them.</div>` : ""}
       ${r.fromMealDB ? "" : `<div class="sec">Photo</div>
       <label class="btn ghost" style="display:block;position:relative">📸 ${photoIdFor(r) ? "Change photo" : "Add my own photo"}<input type="file" accept="image/*" id="recPhoto" style="position:absolute;inset:0;opacity:0"></label>`}
@@ -547,11 +564,13 @@ function openAddMenu() {
     <button data-a="recipe"><span class="ae">👩‍🍳</span><b>New recipe</b><small>Save your own + a photo</small></button>
     <button data-a="lab"><span class="ae">🧪</span><b>Lab result</b><small>CRP, calprotectin…</small></button>
     <button data-a="build" style="grid-column:1 / -1"><span class="ae">🎲</span><b>Build me a meal</b><small>Can't think of anything? One tap.</small></button>
+    <button data-a="med"><span class="ae">💊</span><b>Took a med</b><small>Pill, shot or infusion</small></button>
     <button data-a="order"><span class="ae">🚗</span><b>Restaurant order</b><small>Save what you get when you eat out</small></button>
-    <button data-a="import"><span class="ae">📌</span><b>Import from a link</b><small>Pinterest pin or any recipe website</small></button></div>`);
+    <button data-a="import"><span class="ae">📌</span><b>Import from a link</b><small>Pinterest pin or any recipe website</small></button>
+    <button data-a="snack"><span class="ae">🛒</span><b>Check a store snack</b><small>Read a label against your rules</small></button></div>`);
   $$("[data-a]", w).forEach(b => b.onclick = () => {
     w.close();
-    ({ ate: () => openAte(null), checkin: () => openCheckin(), recipe: () => openRecipeEditor(), lab: () => openLab(), import: () => openImport(), order: () => openRecipeEditor(null, { restaurant: true }), build: () => openBuilder() })[b.dataset.a]();
+    ({ ate: () => openAte(null), checkin: () => openCheckin(), recipe: () => openRecipeEditor(), lab: () => openLab(), import: () => openImport(), order: () => openRecipeEditor(null, { restaurant: true }), build: () => openBuilder(), med: () => openTookPicker(), snack: () => openSnackFinder() })[b.dataset.a]();
   });
 }
 
@@ -622,6 +641,7 @@ function renderTrack() {
     <div class="panel"><h3>How I've been feeling</h3><div class="ps">Daily tummy check-in · 1 = rough, 5 = great · tap the chart</div><div id="feelChart"></div>
       ${tableHTML(cis.sort((a, b) => a.date.localeCompare(b.date)).map(c => [Charts.fmtDay(c.date), FEEL[c.feel].e + " " + c.feel, c.pain + "/10", c.bathroom ?? "–"]), ["Day", "Tummy", "Pain", "Bathroom"])}</div>
     <div class="panel"><h3>Pain</h3><div class="ps">0 = none, 10 = worst</div><div id="painChart"></div></div>
+    <div class="panel"><h3>💧 Water</h3><div class="ps">Cups a day · goal ${S.hydGoal.w}${S.hydGoal.e ? ` · electrolytes shown in the tip` : ""}</div><div id="waterChart"></div></div>
     <div class="panel"><h3>Food groups vs. how you felt</h3><div class="ps">Compared to your usual (${ins.baseline ? ins.baseline.toFixed(1) + " of 5" : "not enough data yet"}). Tap a bar.</div>
       <div id="groupChart"></div>
       ${ins.pending.length ? `<div class="small-print">Still learning (need 3+ meals): ${ins.pending.map(p => `${GROUP_BY_ID[p.id]?.emoji || ""} ${GROUP_BY_ID[p.id]?.label || p.id} (${p.n})`).join(", ")}</div>` : ""}
@@ -634,12 +654,15 @@ function renderTrack() {
 
   $$("#rangeSeg button").forEach(b => b.onclick = () => { S.trackRange = +b.dataset.r; renderTrack(); });
   Charts.line($("#feelChart"), { points: cis.map(c => ({ x: c.date, y: c.feel, c })), days, yMin: 1, yMax: 5, yTicks: [1, 2, 3, 4, 5], color: "var(--accent)", empty: "Do a daily check-in to start the graph 🫶",
-    tipFmt: p => `${FEEL[p.y].e} ${FEEL[p.y].t} · pain ${p.c.pain}/10${p.c.note ? "<br>" + esc(p.c.note).slice(0, 40) : ""}`, aria: "Tummy score by day" });
+    tipFmt: p => `${FEEL[p.y].e} ${FEEL[p.y].t} · pain ${p.c.pain}/10${p.c.note ? "<br>" + esc(p.c.note).slice(0, 40) : ""}`, aria: "Tummy score by day", markers: medMarkers() });
+  const hydPts = days.filter(d => S.hyd[d]).map(d => ({ x: d, y: S.hyd[d].w || 0, h: S.hyd[d] }));
+  Charts.line($("#waterChart"), { points: hydPts, days, yMin: 0, yMax: Math.max(S.hydGoal.w + 2, ...hydPts.map(p => p.y)), color: "#5aa9e6", height: 140, empty: "Tap 💧 on the feed to start tracking water",
+    tipFmt: p => `💧 ${p.y} cups${p.h.e ? ` · ⚡ ${p.h.e}` : ""}` });
   Charts.line($("#painChart"), { points: cis.map(c => ({ x: c.date, y: c.pain })), days, yMin: 0, yMax: 10, yTicks: [0, 5, 10], color: "var(--bad)", empty: "Pain shows up here after check-ins", tipFmt: p => `Pain ${p.y}/10`, height: 140 });
   Charts.diverging($("#groupChart"), rows);
   tests.forEach((t, i) => {
     const ls = S.labs.filter(l => l.test === t).sort((a, b) => a.date.localeCompare(b.date));
-    Charts.line($("#lab" + i), { points: ls.map(l => ({ x: l.date, y: l.value, l })), connectGaps: true, color: "var(--warn)", height: 150, tipFmt: p => `${p.y} ${esc(p.l.unit)}${p.l.note ? "<br>" + esc(p.l.note).slice(0, 40) : ""}` });
+    Charts.line($("#lab" + i), { points: ls.map(l => ({ x: l.date, y: l.value, l })), connectGaps: true, color: "var(--warn)", height: 150, markers: medMarkers(), tipFmt: p => `${p.y} ${esc(p.l.unit)}${p.l.note ? "<br>" + esc(p.l.note).slice(0, 40) : ""}` });
   });
   $("#addLab").onclick = () => openLab();
   $$("[data-look]").forEach(b => b.onclick = () => { S.labLook = +b.dataset.look; renderTrack(); });
@@ -716,6 +739,8 @@ function renderMe() {
   $("#view").innerHTML = `
     <div class="top"><div><h1>${S.name ? esc(S.name) + "'s" : "My"} kitchen</h1><div class="sub">Saved stuff, your recipes, your rules</div></div>${flareChip()}</div>
     <div class="menu-list">
+      <button id="mReport"><span class="mi">🩺</span>Doctor report<span class="ma">›</span></button>
+      <button id="mMeds"><span class="mi">💊</span>Meds & infusions<span class="ma">${activeMeds().length} active ›</span></button>
       <button id="mIngs"><span class="mi">📒</span>My ingredients<span class="ma">${Object.keys(S.ing).length} rated ›</span></button>
       <button id="mRules"><span class="mi">📝</span>My food rules<span class="ma">${ruleCount} items ›</span></button>
       <button id="mName"><span class="mi">👋</span>My name<span class="ma">${esc(S.name || "—")} ›</span></button>
@@ -735,6 +760,8 @@ function renderMe() {
   bindFlare(); bindTiles();
   $("#mRules").onclick = openRules;
   $("#mIngs").onclick = () => openNotebook();
+  $("#mMeds").onclick = openMeds;
+  $("#mReport").onclick = openReportPicker;
   $("#mNew").onclick = () => openRecipeEditor();
   $("#mOrder").onclick = () => openRecipeEditor(null, { restaurant: true });
   $("#mName").onclick = async () => { const n = prompt("What should the app call you?", S.name); if (n === null) return; S.name = n.trim(); await DB.setKV("name", S.name); render(); };
@@ -886,7 +913,7 @@ async function backup() {
   const photos = await DB.all("photos");
   const data = {
     app: "food-app", version: 1, exportedAt: new Date().toISOString(),
-    kv: await DB.all("kv"), recipes: await DB.all("recipes"), meals: await DB.all("meals"), checkins: await DB.all("checkins"), labs: await DB.all("labs"),
+    kv: await DB.all("kv"), recipes: await DB.all("recipes"), meals: await DB.all("meals"), checkins: await DB.all("checkins"), labs: await DB.all("labs"), meds: await DB.all("meds"), medlogs: await DB.all("medlogs"),
     photos: await Promise.all(photos.map(async p => ({ id: p.id, data: await blobToDataURL(p.blob) })))
   };
   const name = `food-app-backup-${todayKey()}.json`;
@@ -903,8 +930,8 @@ async function restore(file) {
     const data = JSON.parse(await file.text());
     if (!data || !Array.isArray(data.meals) || !Array.isArray(data.kv)) throw new Error("not a backup from this app");
     if (!confirm(`Restore backup from ${new Date(data.exportedAt).toLocaleDateString()}? This replaces what's on this phone now.`)) return;
-    for (const s of ["kv", "recipes", "meals", "checkins", "labs", "photos"]) await DB.clear(s);
-    for (const s of ["kv", "recipes", "meals", "checkins", "labs"]) for (const o of data[s] || []) await DB.put(s, o);
+    for (const s of ["kv", "recipes", "meals", "checkins", "labs", "meds", "medlogs", "photos"]) await DB.clear(s);
+    for (const s of ["kv", "recipes", "meals", "checkins", "labs", "meds", "medlogs"]) for (const o of data[s] || []) await DB.put(s, o);
     for (const p of data.photos || []) await DB.put("photos", { id: p.id, blob: await (await fetch(p.data)).blob() });
     toast("Restored ♻️"); setTimeout(() => location.reload(), 700);
   } catch (e) { alert("Couldn't read that file: " + e.message); }

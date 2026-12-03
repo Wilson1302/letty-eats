@@ -1,8 +1,8 @@
 /* Tiny IndexedDB wrapper. Everything lives on the phone — nothing is sent anywhere. */
 const DB = (() => {
   const NAME = "food-app-data";
-  const VERSION = 1;
-  const STORES = ["recipes", "photos", "meals", "checkins", "labs", "kv"];
+  const VERSION = 2;
+  const STORES = ["recipes", "photos", "meals", "checkins", "labs", "kv", "meds", "medlogs"];
   let dbp;
 
   function open() {

@@ -6,7 +6,8 @@
     2. if it's a Pinterest pin, finds the website the pin points to and downloads that,
     3. pulls out the recipe data most recipe sites embed for Google (schema.org "Recipe"),
     4. sends back { title, image, ingredients, steps, time, servings, source, site }.
-  It also relays the recipe photo (?img=...) so the app can save a copy on the phone.
+  It also relays the recipe photo (?img=...) so the app can save a copy on the phone,
+  and passes snack lookups to Open Food Facts (?off=...) if the phone can't reach it directly.
 
   Only the app's own address may use it (see ALLOWED_ORIGINS).
 */
@@ -47,6 +48,15 @@ export default {
         const type = r.headers.get("content-type") || "";
         if (!r.ok || !type.startsWith("image/")) return json({ error: "not an image" }, 400);
         return new Response(r.body, { headers: { ...cors, "Content-Type": type, "Cache-Control": "public, max-age=86400" } });
+      }
+
+      // Open Food Facts relay (backup for the snack checker)
+      const off = params.get("off");
+      if (off) {
+        let u; try { u = new URL(off); } catch (e) { return json({ error: "bad link" }, 400); }
+        if (u.protocol !== "https:" || !/(^|\.)openfoodfacts\.org$/.test(u.hostname)) return json({ error: "only openfoodfacts.org" }, 400);
+        const r = await fetch(u.toString(), { headers: { "User-Agent": "GentlePlate/1.0 (personal app)", Accept: "application/json" }, cf: { cacheTtl: 3600, cacheEverything: true } });
+        return new Response(r.body, { status: r.status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "public, max-age=3600" } });
       }
 
       // Recipe import

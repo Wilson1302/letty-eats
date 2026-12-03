@@ -280,3 +280,64 @@ details.tbl td, details.tbl th { padding: 6px 4px; border-bottom: 1px solid var(
 .mc-dot { width: 30px; height: 30px; border-radius: 50%; border: 2px dashed var(--line); display: grid; place-items: center; font-size: 16px; }
 .mc-dot.on { border: 0; background: #3a2618; }
 .mc-msg { margin-top: 8px; font-size: 13.5px; color: var(--ink-2); } .mc-msg b { color: var(--ink); }
+
+/* hydration */
+.hyd-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.hyd-cell { display: flex; align-items: center; background: var(--surface); border-radius: 18px; padding: 8px; gap: 6px; }
+.hyd-cell.done { box-shadow: inset 0 0 0 2px #5aa9e6; }
+.hyd-btn { width: 36px; height: 36px; border-radius: 50%; background: var(--surface-2); font-size: 20px; font-weight: 800; flex: 0 0 auto; }
+.hyd-btn.plus { background: #1f3a52; color: #cfe7ff; }
+.hyd-mid { flex: 1; text-align: center; line-height: 1.1; cursor: pointer; }
+.hyd-mid .hyd-e { font-size: 18px; } .hyd-mid b { display: block; font-size: 20px; } .hyd-mid b small { font-size: 13px; color: var(--ink-3); font-weight: 700; }
+.hyd-mid > small { display: block; font-size: 11px; color: var(--ink-3); font-weight: 700; }
+/* meds */
+.med-card { background: var(--surface); border-radius: 18px; padding: 14px; margin-bottom: 10px; }
+.med-top { display: flex; align-items: center; gap: 10px; }
+.med-e { font-size: 28px; } .med-t { flex: 1; min-width: 0; } .med-t b { display: block; font-size: 16px; } .med-t small { color: var(--ink-3); font-size: 13px; }
+.med-meta { margin-top: 8px; font-size: 13px; color: var(--ink-2); } .med-meta .overdue { color: var(--bad); font-weight: 800; }
+/* doctor report: a light "paper" page inside the app, and the only thing that prints */
+.report-sheet { background: #ece8e3; }
+.rp-actions { position: sticky; top: 0; z-index: 2; padding: calc(var(--safe-t) + 10px) 64px 10px 16px; background: #ece8e3; }
+.paper { --surface: #ffffff; --surface-2: #f2efeb; --line: #e2ddd7; --ink: #1d1a17; --ink-2: #3f3a35; --ink-3: #7a726a; --accent: #d9692b; --warn: #b07800; --bad: #c43c4c; --good: #1f9d7a;
+  background: #fff; color: #1d1a17; margin: 0 12px 30px; padding: 22px 20px; border-radius: 14px; font-size: 13.5px; line-height: 1.45; box-shadow: 0 2px 12px rgba(0,0,0,.08); }
+.paper h1 { font-size: 21px; } .paper h2 { font-size: 15px; margin: 20px 0 6px; padding-bottom: 4px; border-bottom: 2px solid #f0e6dc; }
+.rp-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.rp-sub { color: #7a726a; font-size: 12.5px; margin-top: 4px; }
+.rp-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 16px; }
+.rp-kpis div { background: #f7f3ef; border-radius: 10px; padding: 10px; } .rp-kpis b { display: block; font-size: 20px; } .rp-kpis span { font-size: 11.5px; color: #7a726a; }
+.rp-cap { font-size: 12.5px; color: #3f3a35; margin: 6px 0; }
+.rp-table { width: 100%; border-collapse: collapse; font-size: 12px; margin: 6px 0 4px; }
+.rp-table th, .rp-table td { border-bottom: 1px solid #ece6df; padding: 5px 4px; text-align: left; }
+.rp-table th { color: #7a726a; font-weight: 700; }
+.rp-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.rp-cols ul { margin: 4px 0; padding-left: 18px; } .rp-cols p { margin: 4px 0; } .rp-cols span { color: #7a726a; }
+.rp-notes { padding-left: 18px; margin: 4px 0; } .rp-notes li { margin-bottom: 4px; }
+.rp-foot { margin-top: 18px; padding-top: 10px; border-top: 1px solid #ece6df; font-size: 11px; color: #7a726a; }
+.paper .chart .tip { background: #1d1a17; color: #fff; }
+#printArea { display: none; }
+@media print {
+  body.printing > *:not(#printArea) { display: none !important; }
+  body.printing #printArea { display: block; }
+  html, body.printing { background: #fff !important; min-height: 0 !important; }
+  body.printing { padding: 0; }
+  #printArea .paper { box-shadow: none; margin: 0; padding: 0; }
+  #printArea h2 { break-after: avoid; } #printArea .chart, #printArea table { break-inside: avoid; }
+  @page { margin: 14mm; }
+}
+
+/* store-bought snacks */
+.ph.pkg { object-fit: contain; background: #f4eee8; padding: 8%; }
+.snk-list { display: flex; flex-direction: column; gap: 8px; }
+.snk-row { display: flex; gap: 12px; align-items: center; text-align: left; background: var(--surface); border-radius: 16px; padding: 10px; width: 100%; }
+.snk-img { position: relative; flex: 0 0 64px; height: 64px; border-radius: 12px; overflow: hidden; background: #f4eee8; display: grid; place-items: center; font-size: 28px; }
+.snk-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #f4eee8; }
+.snk-img .ph-fallback { font-size: 30px; }
+.snk-img .ph { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.snk-img .ph.pkg { object-fit: contain; padding: 4px; }
+.snk-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.snk-txt b { font-size: 15px; line-height: 1.25; }
+.snk-txt small { color: var(--ink-3); font-size: 12.5px; }
+.snk-v { font-size: 13px; font-weight: 700; }
+.snk-verdict { display: flex; flex-direction: column; gap: 4px; border: 1.5px solid; border-radius: 16px; padding: 12px 14px; margin: 12px 0 4px; background: var(--surface); font-size: 14px; color: var(--ink-2); }
+.snk-verdict b { font-size: 16px; }
+.snk-nova { font-size: 12.5px; color: var(--ink-3); }

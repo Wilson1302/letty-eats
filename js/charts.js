@@ -56,7 +56,18 @@ const Charts = (() => {
       seg.push([X(i), Y(p.y)]); prevI = i;
     });
     flush();
-    pts.forEach(p => { const i = idx[p.x]; if (i == null) return; svg.appendChild(el("circle", { cx: X(i), cy: Y(p.y), r: 4, fill: color, stroke: "var(--surface)", "stroke-width": 2 })); });
+    // Dots only when there's room for them; long ranges read better as a clean line.
+    const dotR = days.length > 45 ? 0 : days.length > 20 ? 2.5 : 4;
+    if (dotR) pts.forEach(p => { const i = idx[p.x]; if (i == null) return; svg.appendChild(el("circle", { cx: X(i), cy: Y(p.y), r: dotR, fill: color, stroke: "var(--surface)", "stroke-width": dotR > 3 ? 2 : 1 })); });
+
+    // markers: dashed vertical lines with a small emoji (e.g. 💉 infusion, 💊 started a med)
+    (opts.markers || []).forEach(mk => {
+      let i = idx[mk.x];
+      if (i == null) { const after = days.findIndex(d => d >= mk.x); if (after < 0 || mk.x < days[0]) return; i = after; }
+      const x = X(i);
+      svg.appendChild(el("line", { x1: x, x2: x, y1: pad.t, y2: H - pad.b, stroke: "var(--ink-3)", "stroke-width": 1, "stroke-dasharray": "2 3" }));
+      const t = el("text", { x, y: pad.t - 2, "text-anchor": "middle", "font-size": 11 }); t.textContent = mk.e || "•"; svg.appendChild(t);
+    });
 
     // hover / tap layer
     const cross = el("line", { y1: pad.t, y2: H - pad.b, class: "cross", visibility: "hidden" });

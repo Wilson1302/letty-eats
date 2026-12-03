@@ -26,6 +26,8 @@ function openReport(n) {
   const orsDays = hydDays.filter(d => hydDay(d).ors > 0);
   const kByDay = {}; meals.forEach(m => { if (m.kcal) kByDay[dayKey(m.at)] = (kByDay[dayKey(m.at)] || 0) + m.kcal; });
   const kDays = Object.keys(kByDay);
+  const mByDay = {}; meals.forEach(m => { if (m.p == null && m.f == null && m.c == null) return; const d = dayKey(m.at); mByDay[d] = mByDay[d] || { p: 0, f: 0, c: 0 }; mByDay[d].p += m.p || 0; mByDay[d].f += m.f || 0; mByDay[d].c += m.c || 0; });
+  const pDays = Object.keys(mByDay);
   const wts = weightPoints().filter(p => inR(p.x));
   const wAll = weightPoints();
   const ins = computeInsights(S.meals, S.checkins, n);
@@ -56,6 +58,7 @@ function openReport(n) {
       <div><b>${bath.length ? f1(avg(bath)) : "—"}</b><span>Bathroom trips / day</span></div>
       <div><b>${hydDays.length ? Math.round(avg(hydDays.map(d => hydDay(d).oz))) + " oz" : "—"}</b><span>Fluids / day (${hydDays.length} day${hydDays.length === 1 ? "" : "s"} logged)${orsDays.length ? ` · rehydration drinks on ${orsDays.length} day${orsDays.length === 1 ? "" : "s"}` : ""}</span></div>
       ${kDays.length ? `<div><b>${fmtKcal(avg(kDays.map(d => kByDay[d])))}</b><span>Calories / day (≈, ${kDays.length} day${kDays.length === 1 ? "" : "s"} logged)</span></div>` : ""}
+      ${pDays.length ? `<div><b>${Math.round(avg(pDays.map(d => mByDay[d].p)))}g</b><span>Protein / day (≈) · fat ${Math.round(avg(pDays.map(d => mByDay[d].f)))}g · carbs ${Math.round(avg(pDays.map(d => mByDay[d].c)))}g</span></div>` : ""}
       ${wts.length ? `<div><b>${wts[wts.length - 1].y} ${wtUnit()}</b><span>Latest weight${wts.length > 1 ? ` (${(wts[wts.length - 1].y - wts[0].y >= 0 ? "+" : "") + f1(wts[wts.length - 1].y - wts[0].y)} since ${fd(wts[0].x)})` : ""}</span></div>` : ""}
     </div>
 

@@ -131,8 +131,10 @@ function mealCounterHTML() {
   const msg = !ms.length ? "Small meals count — every bite helps" : full ? "You hit your goal today 💛" : left <= 1 ? "Almost there — one more small plate" : S.kcalGoal ? "Every bite fills a plate" : `${Math.ceil(left)} more small meals today`;
   const bar = !showPlates && S.kcalGoal ? `<div class="dc-bar" style="margin:2px 0 4px"><span style="width:${Math.min(100, kcal / S.kcalGoal * 100)}%;background:var(--accent)"></span></div>` : "";
   const parts = [showPlates ? plateTxt : "", showNums ? numTxt : ""].filter(Boolean).join(" · ");
+  const mac = macrosToday();
   return `<button class="meal-counter" id="mealCounter">${showPlates ? `<div class="mc-dots">${dots}</div>` : bar}
     <div class="mc-msg">${parts ? parts + " · " : ""}${msg}</div>
+    ${showNums && mac.any ? `<div class="mc-macros"><span>💪 <b>${mac.p}g</b>${S.proteinGoal ? ` / ${S.proteinGoal}g` : ""} protein</span><span><b>${mac.f}g</b> fat</span><span><b>${mac.c}g</b> carbs</span></div>${S.proteinGoal ? `<div class="dc-bar" style="margin:6px 0 0;height:6px"><span style="width:${Math.min(100, mac.p / S.proteinGoal * 100)}%;background:#e0795a"></span></div>` : ""}` : ""}
     ${showNums && S.kcalGoal && noK ? `<div class="mc-note">${noK} meal${noK === 1 ? "" : "s"} without a calorie number counted as a full plate</div>` : ""}</button>`;
 }
 function openMealGoal() {
@@ -143,6 +145,8 @@ function openMealGoal() {
     <div class="field"><label>Daily calorie goal <span style="font-weight:600;color:var(--ink-3)">(optional)</span></label>
       <input class="input" id="kGoal" inputmode="numeric" value="${S.kcalGoal || ""}" placeholder="Leave blank to just count meals"></div>
     <div class="small-print" style="margin-top:-6px">If your doctor or dietitian gave you a number, put it here. Each plate becomes goal ÷ meals a day, and the calories you log fill them up.</div>
+    <div class="field" style="margin-top:12px"><label>Daily protein goal, grams <span style="font-weight:600;color:var(--ink-3)">(optional)</span></label>
+      <input class="input" id="pGoal" inputmode="numeric" value="${S.proteinGoal || ""}" placeholder="Leave blank to just show the total"></div>
     <div class="lbl" style="margin-top:14px">Show</div>
     <div class="seg" id="mvSeg">${[["plates", "🍽️ Plates"], ["numbers", "🔢 Calories"], ["both", "Both"]].map(([k, t]) => `<button data-mv="${k}" class="${view === k ? "on" : ""}">${t}</button>`).join("")}</div>
     <div class="small-print" style="margin-top:-8px">"Plates" hides calorie numbers everywhere in the app (they're still counted in the background).</div>
@@ -153,12 +157,29 @@ function openMealGoal() {
   $("#mgOk", w).onclick = async () => {
     const k = parseInt($("#kGoal", w).value.replace(/[^\d]/g, ""), 10);
     S.kcalGoal = k >= 300 && k <= 10000 ? k : null;
+    const pg = parseInt($("#pGoal", w).value.replace(/[^\d]/g, ""), 10);
+    S.proteinGoal = pg >= 10 && pg <= 400 ? pg : null; await DB.setKV("proteinGoal", S.proteinGoal);
     S.mealGoal = goal || 5; S.mealView = view;
     await DB.setKV("mealGoal", S.mealGoal); await DB.setKV("kcalGoal", S.kcalGoal); await DB.setKV("mealView", view);
     w.close(); render();
   };
 }
 const showKcal = () => (S.mealView || "both") !== "plates";
+function macrosToday() {
+  const ms = todaysMeals().filter(m => m.p != null || m.f != null || m.c != null);
+  const sum = k => Math.round(ms.reduce((a, m) => a + (m[k] || 0), 0));
+  return { any: ms.length > 0, p: sum("p"), f: sum("f"), c: sum("c") };
+}
+function macroPanelHTML(meals, days) {
+  const by = {}; meals.forEach(m => { if (m.p == null && m.f == null && m.c == null) return; const d = dayKey(m.at); by[d] = by[d] || { p: 0, f: 0, c: 0 }; by[d].p += m.p || 0; by[d].f += m.f || 0; by[d].c += m.c || 0; });
+  const ds = Object.keys(by), n = ds.length || 1, avg = k => Math.round(ds.reduce((a, d) => a + by[d][k], 0) / n);
+  const P = avg("p"), F = avg("f"), C = avg("c"), cal = P * 4 + F * 9 + C * 4 || 1;
+  return `<div class="panel"><h3>💪 Protein, fat & carbs</h3><div class="ps">Average per day (${ds.length} day${ds.length === 1 ? "" : "s"} with numbers)${S.proteinGoal ? ` · protein goal ${S.proteinGoal}g` : ""}</div>
+    <div class="macro-kpis"><div><b>${P}g</b><span>protein</span></div><div><b>${F}g</b><span>fat</span></div><div><b>${C}g</b><span>carbs</span></div></div>
+    <div class="macro-bar"><span style="width:${P * 4 / cal * 100}%;background:#e0795a"></span><span style="width:${F * 9 / cal * 100}%;background:#e7b04a"></span><span style="width:${C * 4 / cal * 100}%;background:#7aa9d6"></span></div>
+    <div class="small-print" style="margin-top:4px">Share of calories: protein ${Math.round(P * 4 / cal * 100)}% · fat ${Math.round(F * 9 / cal * 100)}% · carbs ${Math.round(C * 4 / cal * 100)}%</div>
+    <div class="ps" style="margin-top:10px">Protein per day</div><div id="protChart"></div></div>`;
+}
 
 /* Today's meals, as a small photo grid under the plates */
 function todayGridHTML() {

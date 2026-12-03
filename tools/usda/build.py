@@ -45,8 +45,10 @@ FIX_EACH={'salmon (Atlantic, farmed)':170}  # USDA's salmon 'fillet' is a whole 
 rows=[]; desc={}
 for label,js,pat in curate.C:
     if pat.startswith('='):
-        k,c,e=[float(x) for x in pat[1:].split(',')]
+        v=[float(x) for x in pat[1:].split(',')]
+        k,c,e=v[:3]
         o={'n':label,'r':js,'k':k,'src':'typical package (not in USDA SR)'}
+        if len(v)>=6: o['p'],o['f'],o['c']=v[3],v[4],v[5]
         if c: o['cup']={'':c}
         if e: o['each']={'':e}
         rows.append(o); continue
@@ -54,7 +56,7 @@ for label,js,pat in curate.C:
         fid=pat[1:]; f=sr.FOOD[fid]
     else:
         f=sr.find(pat,1); fid=f[0][0]; f=sr.FOOD[fid]
-    o={'n':label,'r':js,'k':sr.KCAL[fid],'id':fid}
+    o={'n':label,'r':js,'k':sr.KCAL[fid],'id':fid,'p':round(sr.PRO.get(fid,0),1),'f':round(sr.FAT.get(fid,0),1),'c':round(sr.CARB.get(fid,0),1)}
     o.update(portions(fid, label.startswith('egg')))
     if label in EXTRA_EACH: o.setdefault('each',{}).setdefault('',EXTRA_EACH[label])
     if 'cup' not in o and re.search(r'chicken|beef|pork|turkey|fish|salmon|tuna|cod|shrimp|ham|lamb|sausage|haddock|tilapia|halibut|pollock|trout|catfish|crab|scallop', label): o['cup']={'':140.0}   # diced meat/fish ≈ 140 g per cup (USDA's cooked-chicken cup)

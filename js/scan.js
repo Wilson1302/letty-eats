@@ -17,6 +17,7 @@ function productFromOFF(p) {
   return {
     code: s.barcode, name: s.title, brand: s.brand, image: s.thumb || s.image || "",
     kcal100: k100 > 0 ? Math.round(k100) : null,
+    p100: Number(n.proteins_100g) || 0, f100: Number(n.fat_100g) || 0, c100: Number(n.carbohydrates_100g) || 0,
     servingG: Number(p.serving_quantity) > 0 ? Number(p.serving_quantity) : null, servingLabel: p.serving_size || "",
     ingredients: s.ingredients.slice(0, 40), allergens: s.allergens, traces: s.traces,
     cats: (p.categories_tags || []).filter(t => t.startsWith("en:")).map(t => t.slice(3).replace(/-/g, " ")).slice(-6)

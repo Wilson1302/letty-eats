@@ -415,3 +415,23 @@ details.tbl td, details.tbl th { padding: 6px 4px; border-bottom: 1px solid var(
 .f-add { flex: 0 0 auto; width: 48px; height: 48px; border-radius: 14px; background: var(--accent); color: #2a1406; font-size: 26px; font-weight: 800; }
 .f-alt { display: flex; flex-direction: column; gap: 8px; }
 .f-alt .btn { width: 100%; text-align: left; }
+
+/* protein / fat / carbs */
+.mc-macros { display: flex; gap: 14px; margin-top: 6px; font-size: 13px; color: var(--ink-2); flex-wrap: wrap; }
+.mc-macros b { color: var(--ink); }
+.macro-in { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 10px; }
+.macro-in label { font-size: 12px; font-weight: 700; color: var(--ink-3); }
+.macro-in .input { margin-top: 4px; }
+.macro-kpis { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 10px 0; }
+.macro-kpis div { background: var(--surface-2); border-radius: 12px; padding: 10px; text-align: center; }
+.macro-kpis b { display: block; font-size: 20px; } .macro-kpis span { font-size: 12px; color: var(--ink-3); }
+.macro-bar { display: flex; height: 10px; border-radius: 99px; overflow: hidden; gap: 2px; }
+.macro-bar span { display: block; height: 100%; }
+
+/* update banner, feed paging, sharing, report */
+.upd-banner { position: fixed; left: 12px; right: 12px; top: calc(var(--safe-t) + 10px); z-index: 300; background: var(--accent); color: #2a1406; border-radius: 14px; padding: 12px 14px; font-size: 14.5px; box-shadow: 0 8px 24px rgba(0,0,0,.4); text-align: center; }
+.feed-more { text-align: center; color: var(--ink-3); font-size: 13px; padding: 24px 0 8px; }
+.share-card { display: flex; gap: 12px; align-items: center; background: var(--surface); border-radius: 16px; padding: 10px; margin-bottom: 10px; }
+.share-e { flex: 0 0 64px; height: 64px; border-radius: 14px; display: grid; place-items: center; font-size: 34px; }
+.share-card b { display: block; font-size: 16px; } .share-card small { color: var(--ink-3); font-size: 12.5px; }
+.rp-info { white-space: pre-wrap; word-break: break-word; background: var(--surface); border-radius: 12px; padding: 10px; font-size: 11.5px; color: var(--ink-2); max-height: 180px; overflow: auto; font-family: ui-monospace, Menlo, monospace; }

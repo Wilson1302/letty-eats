@@ -106,7 +106,8 @@ function snackFromProduct(p) {
   const r = {
     id: "off-" + (p.code || name.toLowerCase().replace(/[^a-z0-9]+/g, "-")),
     title: name, brand, quantity: p.quantity || "", barcode: p.code || "",
-    storeBought: true, snack: true, kcal: kcal > 0 ? Math.round(kcal) : null, kcalEstimated: false, servingLabel: kcal > 0 ? servingLabel : "", effort: "quick", time: "", emoji: "🛒", hue: 30,
+    storeBought: true, snack: true, kcal: kcal > 0 ? Math.round(kcal) : null, kcalEstimated: false, servingLabel: kcal > 0 ? servingLabel : "",
+    ...macrosFromLabel(nm2, p.serving_quantity, servingLabel), effort: "quick", time: "", emoji: "🛒", hue: 30,
     image: p.image_front_url || p.image_front_small_url || "", thumb: p.image_front_small_url || p.image_front_url || "",
     ingredients: hasLabel ? ingredients : [],
     // allergen tags are added to the hidden match text so the rules catch them even when the label text is missing or worded oddly
@@ -119,6 +120,13 @@ function snackFromProduct(p) {
     credit: "Product info from Open Food Facts (openfoodfacts.org), shared under the Open Database License. Photos CC BY-SA."
   };
   return r;
+}
+
+/* Protein / fat / carbs (grams) for one serving, from the label */
+function macrosFromLabel(n, servingQty, servingLabel) {
+  const per = k => { const s = Number(n[k + "_serving"]); if (s >= 0 && n[k + "_serving"] != null) return s; const h = Number(n[k + "_100g"]); if (!(h >= 0) || n[k + "_100g"] == null) return null; const q = Number(servingQty); return servingLabel === "100 g" || !(q > 0) ? h : h * q / 100; };
+  const p = per("proteins"), f = per("fat"), c = per("carbohydrates");
+  return p == null && f == null && c == null ? {} : { p: Math.round(p || 0), f: Math.round(f || 0), c: Math.round(c || 0) };
 }
 
 /* Judge a snack: the normal rules + its allergen tags + "may contain" warnings. */

@@ -142,7 +142,7 @@ function openFind(opts = {}) {
     });
     $$("[data-fagain]", out).forEach(b => b.onclick = () => {
       const m = S.meals.find(x => x.id === b.dataset.fagain); if (!m) return;
-      w.close(); openAte(null, null, { name: m.name, ingredients: m.ingredients || [], groups: m.groups || [], kcal: m.kcal });
+      w.close(); openAte(null, null, { name: m.name, ingredients: m.ingredients || [], groups: m.groups || [], kcal: m.kcal, p: m.p, f: m.f, c: m.c });
     });
     const ln = $("#fLogName", w); if (ln) ln.onclick = () => { w.close(); openAte(null, null, { name: q.value.trim() }); };
     const st = $("#fStore", w); if (st) st.onclick = () => { snackLast = { q: q.value.trim(), items: [] }; w.close(); openSnackFinder(); setTimeout(() => { const f = $("#snkForm"); if (f) f.requestSubmit(); }, 50); };

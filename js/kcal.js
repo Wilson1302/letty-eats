@@ -92,7 +92,8 @@ function kcalForLine(line) {
   if (food === "zero") return { kcal: 0, known: true };
   if (!food) return { kcal: 0, known: false };
   const grams = gramsFor(food, unit, qty == null ? 1 : qty, s, pkgG);
-  return { kcal: grams * food.k / 100, known: true, food: food.n, grams: Math.round(grams) };
+  const x = grams / 100;
+  return { kcal: grams * food.k / 100, p: (food.p || 0) * x, f: (food.f || 0) * x, c: (food.c || 0) * x, known: true, food: food.n, grams: Math.round(grams) };
 }
 
 const _kcalCache = new Map();
@@ -101,24 +102,30 @@ function recipeServings(r) { const n = parseFloat(String(r.servings || "").match
 /* Calories for one line: a scanned product (label calories × grams) beats the USDA lookup. */
 function lineKcal(r, i, line) {
   const p = r.linked && r.linked[line];
-  if (p && p.kcal100) return { kcal: linkedGrams(line, p) * p.kcal100 / 100, known: true, scanned: true };
+  if (p && p.kcal100) { const x = linkedGrams(line, p) / 100; return { kcal: x * p.kcal100, p: x * (p.p100 || 0), f: x * (p.f100 || 0), c: x * (p.c100 || 0), known: true, scanned: true }; }
   return kcalForLine(line);
 }
 
-/* Calories in one serving: { kcal, estimated, rough } or null if we can't tell */
+/* Calories (+ protein/fat/carbs in grams) in one serving: { kcal, p, f, c, estimated, rough } or null */
 function kcalPerServing(r) {
   if (!r) return null;
-  if (r.kcal) return { kcal: Math.round(r.kcal), estimated: !!r.kcalEstimated, rough: false };
+  if (r.kcal) {
+    // her own number (or a label) wins; macros come from the label, or the ingredient estimate scaled to her number
+    let m = r.p != null ? { p: r.p, f: r.f, c: r.c } : null;
+    if (!m && !r.storeBought && (r.ingredients || []).length) { const e = kcalPerServing({ ...r, kcal: null }); if (e && e.kcal) { const k = r.kcal / e.kcal; m = { p: e.p * k, f: e.f * k, c: e.c * k }; } }
+    return { kcal: Math.round(r.kcal), ...(m ? { p: Math.round(m.p), f: Math.round(m.f), c: Math.round(m.c) } : {}), estimated: !!r.kcalEstimated, rough: false };
+  }
   if (r.restaurant || !(r.ingredients || []).length) return null;
   const key = r.id + "|" + (r.ingredients || []).join("|") + "|" + r.servings + "|" + JSON.stringify(r.linked || {});
   if (_kcalCache.has(key)) return _kcalCache.get(key);
-  let total = 0, known = 0, unknown = 0, scanned = 0;
+  let total = 0, known = 0, unknown = 0, scanned = 0, P = 0, F = 0, C = 0;
   r.ingredients.forEach((line, i) => {
     const x = lineKcal(r, i, line);
-    total += x.kcal; x.known ? known++ : unknown++; if (x.scanned) scanned++;
+    total += x.kcal; P += x.p || 0; F += x.f || 0; C += x.c || 0;
+    x.known ? known++ : unknown++; if (x.scanned) scanned++;
   });
-  const per = total / recipeServings(r);
-  const out = !known || total <= 0 ? null : { kcal: per < 50 ? Math.max(5, Math.round(per / 5) * 5) : Math.round(per / 10) * 10, estimated: true, rough: unknown > known / 2, scanned };
+  const n = recipeServings(r), per = total / n;
+  const out = !known || total <= 0 ? null : { kcal: per < 50 ? Math.max(5, Math.round(per / 5) * 5) : Math.round(per / 10) * 10, p: Math.round(P / n), f: Math.round(F / n), c: Math.round(C / n), estimated: true, rough: unknown > known / 2, scanned };
   _kcalCache.set(key, out);
   return out;
 }

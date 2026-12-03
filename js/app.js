@@ -10,7 +10,9 @@ const S = {
   photoURL: {},           // photoId -> object URL
   crave: { moods: new Set(), effort: "any" },
   feedMode: "mine", disc: { q: "", cat: "All" },
-  trackRange: 30
+  trackRange: 30,
+  ing: {},                // personal ingredient notebook: name -> { status: good|ok|bad|unsure, note, at }
+  mealGoal: 5
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -27,14 +29,16 @@ const LAB_TESTS = [
 
 /* ---------------- boot ---------------- */
 async function init() {
-  const [rules, flare, favs, name, overrides, recipes, meals, checkins, labs, photos] = await Promise.all([
+  const [ing, mealGoal, rules, flare, favs, name, overrides, recipes, meals, checkins, labs, photos] = await Promise.all([
+    DB.getKV("ingredients", {}), DB.getKV("mealGoal", 5),
     DB.getKV("rules", S.rules), DB.getKV("flare", false), DB.getKV("favs", []), DB.getKV("name", ""), DB.getKV("photoOverrides", {}),
     DB.all("recipes"), DB.all("meals"), DB.all("checkins"), DB.all("labs"), DB.all("photos")
   ]);
-  Object.assign(S, { rules: { ...S.rules, ...rules }, flare, favs: new Set(favs), name, photoOverrides: overrides, userRecipes: recipes, meals, checkins, labs });
+  Object.assign(S, { ing, mealGoal, rules: { ...S.rules, ...rules }, flare, favs: new Set(favs), name, photoOverrides: overrides, userRecipes: recipes, meals, checkins, labs });
   photos.forEach(p => { S.photoURL[p.id] = URL.createObjectURL(p.blob); });
   $$(".tab").forEach(b => b.addEventListener("click", () => b.dataset.tab === "add" ? openAddMenu() : go(b.dataset.tab)));
   render();
+  if (!(await DB.getKV("welcomed", false))) openWelcome();
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 }
@@ -56,7 +60,7 @@ function toast(msg) {
 const allRecipes = () => { const mine = new Set(S.userRecipes.map(r => r.id)); return [...window.BUILTIN_RECIPES.map(r => ({ ...r, builtIn: true })).filter(r => !mine.has(r.id)), ...S.userRecipes]; };
 const findRecipe = id => S.userRecipes.find(r => r.id === id) || window.BUILTIN_RECIPES.map(r => ({ ...r, builtIn: true })).find(r => r.id === id) || MealDB.find(id);
 function visibleRecipes() {
-  return allRecipes().map(r => ({ r, j: judge(r, S.rules, S.flare) })).filter(x => !x.j.blocked);
+  return allRecipes().map(r => ({ r, j: judge(r, S.rules, S.flare, S.ing) })).filter(x => !x.j.blocked);
 }
 function recipeStats(id) {
   const ms = S.meals.filter(m => m.recipeId === id).sort((a, b) => b.at.localeCompare(a.at));
@@ -95,6 +99,7 @@ function cautionPills(j) {
   const out = [];
   if (ex.length) out.push(`<span class="pill">✅ your exception (${esc(ex.join(", "))})</span>`);
   if (small.length) out.push(`<span class="pill warn">⚠️ small amount: ${esc(small.join(", "))}</span>`);
+  if (j.unsure && j.unsure.length) out.push(`<span class="pill warn">❓ not sure: ${esc(j.unsure.join(", "))}</span>`);
   return out.join("");
 }
 function pillsFor(r, j) {
@@ -151,7 +156,9 @@ function renderFeed() {
       <div><h1>${greeting()}${S.name ? ", " + esc(S.name) : ""}</h1><div class="sub">What sounds good?</div></div>
       ${flareChip()}
     </div>
+    ${mealCounterHTML()}
     ${nudgesHTML()}
+    ${buildCardHTML()}
     ${feedSeg()}
     <div class="feed">
       ${ordered.map(({ r, j }) => `
@@ -162,7 +169,7 @@ function renderFeed() {
           <button class="heart" data-fav="${esc(r.id)}">${S.favs.has(r.id) ? "❤️" : "🤍"}</button>
         </div>`).join("") || `<div class="empty"><span class="big">🥺</span>Nothing fits the current food rules.${S.flare ? "<br>Try turning Flare mode off, or add more flare-safe recipes." : ""}</div>`}
     </div>`;
-  bindFlare(); bindNudges($("#view")); bindFeedSeg();
+  bindFlare(); bindNudges($("#view")); bindFeedSeg(); bindBuildBits();
   $$(".card").forEach(c => {
     let last = 0, timer;
     c.addEventListener("click", e => {
@@ -188,7 +195,7 @@ async function renderDiscover() {
   }
   const all = MealDB.loaded;
   if (!all.length) { v.innerHTML = head + `<div class="empty"><span class="big">📡</span>Couldn't reach the recipe library. Check the internet and try again.<div class="actions"><button class="btn" id="retry">Try again</button></div></div>`; bindFlare(); bindFeedSeg(); $("#retry").onclick = async () => { await MealDB.load(null, true); renderDiscover(); }; return; }
-  const fits = all.map(r => ({ r, j: judge(r, S.rules, S.flare) })).filter(x => !x.j.blocked);
+  const fits = all.map(r => ({ r, j: judge(r, S.rules, S.flare, S.ing) })).filter(x => !x.j.blocked);
   const cats = ["All", ...[...new Set(fits.map(x => x.r.category).filter(Boolean))].sort()];
   const q = S.disc.q.trim().toLowerCase();
   let shown = fits.filter(x => (S.disc.cat === "All" || x.r.category === S.disc.cat) && (!q || (x.r.title + " " + x.r.ingredients.join(" ") + " " + x.r.area).toLowerCase().includes(q)));
@@ -246,6 +253,7 @@ function renderCrave() {
   items.sort((a, b) => (b.j.loved - a.j.loved));
   $("#view").innerHTML = `
     <div class="top"><div><h1>Cravings</h1><div class="sub">Tap what sounds good — mix and match</div></div>${flareChip()}</div>
+    ${buildCardHTML()}
     <div class="moods">${MOODS.map(m => `<button class="mood ${sel.has(m.id) ? "on" : ""}" data-mood="${m.id}" style="background:linear-gradient(150deg,${m.color},${m.color}55)"><span class="me">${m.emoji}</span>${m.label}</button>`).join("")}</div>
     <div class="seg" id="effortSeg">
       <button data-e="any" class="${S.crave.effort === "any" ? "on" : ""}">Any effort</button>
@@ -254,7 +262,7 @@ function renderCrave() {
     </div>
     <div class="grid">${items.map(({ r }) => tileHTML(r)).join("")}</div>
     ${items.length ? "" : `<div class="empty"><span class="big">🤷‍♀️</span>No matches for that combo yet.</div>`}`;
-  bindFlare();
+  bindFlare(); bindBuildBits();
   $$("[data-mood]").forEach(b => b.onclick = () => { const m = b.dataset.mood; sel.has(m) ? sel.delete(m) : sel.add(m); renderCrave(); });
   $$("#effortSeg button").forEach(b => b.onclick = () => { S.crave.effort = b.dataset.e; renderCrave(); });
   bindTiles();
@@ -281,12 +289,13 @@ function openSheet(html, { full = false } = {}) {
 /* ---------------- RECIPE DETAIL ---------------- */
 function openRecipe(id) {
   const r = findRecipe(id); if (!r) return;
-  const j = judge(r, S.rules, S.flare);
+  const j = judge(r, S.rules, S.flare, S.ing);
   const st = recipeStats(id);
   const hitWords = j.cautions;
   const ingHTML = (r.ingredients || []).map(i => {
     const hit = hitWords.some(t => recipeMatches({ title: "", ingredients: [i], groups: [] }, t));
-    return `<li class="${hit ? "hit" : ""}">${hit ? "⚠️ " : ""}${esc(i)}</li>`;
+    const c = canonIngredient(i), st = c && S.ing[c] ? S.ing[c].status : null;
+    return `<li class="${hit ? "hit" : ""} ${c ? "rateable" : ""}" ${c ? `data-rate="${esc(c)}"` : ""}>${st ? `<span class="ing-dot">${ING_STATUS[st].e}</span>` : hit ? "⚠️ " : ""}${esc(i)}${c ? `<span class="ing-tap">${st ? "" : "rate"}</span>` : ""}</li>`;
   }).join("");
   const statsLine = st.count
     ? `<div class="stats-line">Made <b>${st.count}×</b>${st.avg ? ` · <b>${st.avg.toFixed(1)}★</b> avg` : ""}${st.satTotal ? ` · sat well <b>${st.satFine}/${st.satTotal}</b> times` : ""}</div>` : "";
@@ -294,16 +303,16 @@ function openRecipe(id) {
   const w = openSheet(`
     <div class="hero">${media(r)}<div class="shade"></div></div>
     <div class="rd">
-      <h1>${esc(r.title)}${r.builtIn ? "" : r.fromMealDB ? '<span class="sample-tag">THEMEALDB</span>' : '<span class="sample-tag">MY RECIPE</span>'}</h1>
-      <div class="facts"><span>${EFFORT[r.effort] || ""}</span>${r.time ? `<span>⏱ ${esc(r.time)}</span>` : ""}${r.servings ? `<span>🍽 serves ${esc(r.servings)}</span>` : ""}</div>
+      <h1>${esc(r.title)}${r.builtIn ? "" : r.fromMealDB ? '<span class="sample-tag">THEMEALDB</span>' : r.restaurant ? '<span class="sample-tag">MY ORDER</span>' : '<span class="sample-tag">MY RECIPE</span>'}</h1>
+      <div class="facts"><span>${r.restaurant ? "🚗 " + esc(r.restaurant) : EFFORT[r.effort] || ""}</span>${r.time && !r.restaurant ? `<span>⏱ ${esc(r.time)}</span>` : ""}${r.servings ? `<span>🍽 serves ${esc(r.servings)}</span>` : ""}</div>
       <div class="pills">${(r.moods || []).map(m => { const mo = MOODS.find(x => x.id === m); return mo ? `<span class="pill">${mo.emoji} ${mo.label}</span>` : ""; }).join("")}${cautionPills(j)}</div>
       ${statsLine}
       <div class="actions">
         ${r.fromMealDB ? `<button class="btn" id="keepBtn">💛 Add to my recipes</button>` : `<button class="btn" id="favBtn">${S.favs.has(id) ? "❤️ Saved" : "🤍 Save"}</button>`}
         <button class="btn primary" id="ateBtn">✅ I ate this</button>
       </div>
-      <div class="sec">${r.restaurant ? "What's in it" : "Ingredients"}</div><ul class="ing">${ingHTML}</ul>
-      <div class="sec">${r.restaurant ? "Ordering tips" : "Steps"}</div><ol class="steps">${(r.steps || []).map(s => `<li>${esc(s)}</li>`).join("")}</ol>
+      <div class="sec">${r.restaurant ? "What's in it" : "Ingredients"} <span class="sec-hint">tap one to rate it</span></div><ul class="ing">${ingHTML}</ul>
+      ${(r.steps || []).length ? `<div class="sec">${r.restaurant ? "Ordering tips" : "Steps"}</div><ol class="steps">${r.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}
       ${r.tip ? `<div class="tipbox">💡 ${esc(r.tip)}</div>` : ""}
       ${notes ? `<div class="sec">My notes</div>${notes}` : ""}
       ${r.source || r.youtube ? `<div class="sec">Original</div><div class="actions" style="margin-top:0">${r.source ? `<a class="btn ghost" href="${esc(r.source)}" target="_blank" rel="noopener" style="text-decoration:none">🔗 Recipe page</a>` : ""}${r.youtube ? `<a class="btn ghost" href="${esc(r.youtube)}" target="_blank" rel="noopener" style="text-decoration:none">▶️ Video</a>` : ""}</div>` : ""}
@@ -314,6 +323,7 @@ function openRecipe(id) {
     </div>`, { full: true });
   if (r.fromMealDB) $("#keepBtn", w).onclick = async () => { $("#keepBtn", w).textContent = "Saving…"; await saveToMine(r); S.favs.add(id); await DB.setKV("favs", [...S.favs]); w.close(); render(); toast("Added to your recipes 💛"); openRecipe(id); };
   else $("#favBtn", w).onclick = async () => { await toggleFav(id); $("#favBtn", w).textContent = S.favs.has(id) ? "❤️ Saved" : "🤍 Save"; render(); };
+  $$("[data-rate]", w).forEach(li => li.onclick = () => openRateIngredient(li.dataset.rate, () => { w.close(); render(); openRecipe(id); }));
   $("#ateBtn", w).onclick = async () => { if (r.fromMealDB) { await saveToMine(r); render(); } openAte(findRecipe(id)); };
   if ($("#recPhoto", w)) $("#recPhoto", w).onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
@@ -362,8 +372,8 @@ function groupChips(selected) {
 function bindChips(root, sel = "#groupChips") { $$(sel + " .chip", root).forEach(c => c.onclick = () => c.classList.toggle("on")); }
 const chosenGroups = root => $$("#groupChips .chip.on", root).map(c => c.dataset.g);
 
-function openAte(recipe, existing) {
-  const m = existing || { stars: 0, sit: 0, note: "", groups: recipe ? recipe.groups || [] : [], at: new Date().toISOString() };
+function openAte(recipe, existing, opts = {}) {
+  const m = existing || { stars: 0, sit: 0, note: "", groups: recipe ? recipe.groups || [] : (opts.groups || []), at: new Date().toISOString(), name: opts.name || "", ingredients: opts.ingredients || [] };
   let stars = m.stars || 0, sit = m.sit || 0, photoFile = null;
   const w = openSheet(`
     <h2>${existing ? "Edit meal" : recipe ? "Nice! 🎉 " + esc(recipe.title) : "I ate something"}</h2>
@@ -404,6 +414,7 @@ function openAte(recipe, existing) {
     $$(".sheet-wrap").forEach(x => x.remove()); document.body.style.overflow = "";
     render();
     toast(existing ? "Updated" : "Logged — proud of you 💛");
+    if (meal.sit === 1 && !(existing && existing.sit === 1)) openSuspect(meal);
   };
 }
 function openSitLater(meal) {
@@ -413,6 +424,7 @@ function openSitLater(meal) {
     <div class="actions"><button class="btn ghost" id="moreBtn">Edit everything</button></div>`);
   $$("#sit button", w).forEach(b => b.onclick = async () => {
     meal.sit = +b.dataset.v; await DB.put("meals", meal); w.close(); render(); toast("Got it — thanks!");
+    if (meal.sit === 1) openSuspect(meal);
   });
   $("#moreBtn", w).onclick = () => { w.close(); openAte(meal.recipeId ? findRecipe(meal.recipeId) : null, meal); };
 }
@@ -480,20 +492,23 @@ function openLab(existing) {
 /* ---------------- RECIPE EDITOR ---------------- */
 function openRecipeEditor(existing, opts = {}) {
   const r = existing || opts.prefill && { title: "", emoji: "🍽️", moods: [], effort: "easy", time: "", servings: "", groups: [], ingredients: [], steps: [], tip: "", hue: 25, ...opts.prefill } || { title: "", emoji: "🍽️", moods: [], effort: "easy", time: "", servings: "", groups: [], ingredients: [], steps: [], tip: "", hue: Math.floor(Math.random() * 50) + 5 };
-  let effort = r.effort, photoFile = opts.photoBlob || null;
+  const rest = !!(opts.restaurant || r.restaurant);
+  let effort = rest ? "order" : r.effort, photoFile = opts.photoBlob || null;
   const w = openSheet(`
-    <h2>${existing ? "Edit recipe" : opts.prefill ? "Imported! Check it over" : "New recipe"}</h2>
+    <h2>${existing ? (r.restaurant ? "Edit order" : "Edit recipe") : opts.prefill ? "Imported! Check it over" : rest ? "Restaurant order 🚗" : "New recipe"}</h2>
+    ${rest ? `<div class="small-print" style="margin:-6px 0 14px">Save something you order out, so you can log it in one tap and the Tracker knows what was in it. Tip: most chains post ingredient lists on their website — they can change, so double-check now and then.</div>` : ""}
     ${opts.notice ? `<div class="warnbox">${opts.notice}</div>` : ""}
     <div class="field"><label class="photo-pick" id="pp">${r.photoId && S.photoURL[r.photoId] ? `<img src="${S.photoURL[r.photoId]}">` : photoFile ? `<img src="${URL.createObjectURL(photoFile)}">` : r.image ? `<img src="${esc(r.image)}">` : "📸 Add a photo of it"}<input type="file" accept="image/*" id="rPhoto"></label></div>
     <div class="row"><div class="field" style="flex:0 0 80px"><label>Emoji</label><input class="input" id="rEmoji" value="${esc(r.emoji)}" style="text-align:center;font-size:24px;padding:9px"></div>
-    <div class="field"><label>Name</label><input class="input" id="rTitle" value="${esc(r.title)}" placeholder="Mom's chicken & dumplings"></div></div>
+    <div class="field"><label>${rest ? "What you order" : "Name"}</label><input class="input" id="rTitle" value="${esc(r.title)}" placeholder="${rest ? "8-count nuggets" : "Mom's chicken & dumplings"}"></div></div>
+    ${rest ? `<div class="field"><label>Restaurant</label><input class="input" id="rRest" value="${esc(r.restaurant || "")}" placeholder="Chick-fil-A"></div>` : ""}
     <div class="field"><label>Vibe</label><div class="chips" id="moodChips">${MOODS.map(m => `<button type="button" class="chip ${r.moods.includes(m.id) ? "on" : ""}" data-m="${m.id}">${m.emoji} ${m.label}</button>`).join("")}</div></div>
-    <div class="field"><label>Effort</label><div class="seg" id="effSeg">${Object.entries(EFFORT).filter(([k]) => k !== "order" || effort === "order").map(([k, v]) => `<button type="button" data-e="${k}" class="${effort === k ? "on" : ""}">${v}</button>`).join("")}</div></div>
+    <div class="field" style="${rest ? "display:none" : ""}"><label>Effort</label><div class="seg" id="effSeg">${Object.entries(EFFORT).filter(([k]) => k !== "order" || effort === "order").map(([k, v]) => `<button type="button" data-e="${k}" class="${effort === k ? "on" : ""}">${v}</button>`).join("")}</div></div>
     <div class="row"><div class="field"><label>Time</label><input class="input" id="rTime" value="${esc(r.time)}" placeholder="20 min"></div>
     <div class="field"><label>Serves</label><input class="input" id="rServ" inputmode="numeric" value="${esc(r.servings)}" placeholder="2"></div></div>
     <div id="warns"></div>
-    <div class="field"><label>Ingredients — one per line</label><textarea class="input" id="rIng" rows="6" placeholder="2 cups white rice&#10;1 chicken breast">${esc(r.ingredients.join("\n"))}</textarea></div>
-    <div class="field"><label>Steps — one per line</label><textarea class="input" id="rSteps" rows="6">${esc(r.steps.join("\n"))}</textarea></div>
+    <div class="field"><label>${rest ? "What's in it — one per line" : "Ingredients — one per line"}</label><textarea class="input" id="rIng" rows="6" placeholder="2 cups white rice&#10;1 chicken breast">${esc(r.ingredients.join("\n"))}</textarea></div>
+    <div class="field"><label>${rest ? "How you order it / tips (optional)" : "Steps — one per line"}</label><textarea class="input" id="rSteps" rows="6">${esc(r.steps.join("\n"))}</textarea></div>
     <div class="field"><label>Tip (optional)</label><input class="input" id="rTip" value="${esc(r.tip)}"></div>
     <div class="field"><label>Food groups in it</label>${groupChips(r.groups)}</div>
     <div class="actions"><button class="btn primary" id="rSave">Save recipe</button></div>`);
@@ -516,10 +531,11 @@ function openRecipeEditor(existing, opts = {}) {
       moods: $$("#moodChips .chip.on", w).map(c => c.dataset.m), effort, time: $("#rTime", w).value.trim(), servings: $("#rServ", w).value.trim(),
       ingredients: lines("#rIng"), steps: lines("#rSteps"), tip: $("#rTip", w).value.trim(), groups: chosenGroups(w), createdAt: r.createdAt || new Date().toISOString() };
     delete rec.builtIn;
+    if (rest) { rec.restaurant = ($("#rRest", w)?.value || "").trim() || "Restaurant"; rec.effort = "order"; rec.time = ""; rec.emoji = rec.emoji === "🍽️" ? "🚗" : rec.emoji; }
     if (photoFile) rec.photoId = await savePhoto(photoFile);
     await DB.put("recipes", rec);
     S.userRecipes = [...S.userRecipes.filter(x => x.id !== rec.id), rec];
-    w.close(); render(); toast("Recipe saved 👩‍🍳"); openRecipe(rec.id);
+    w.close(); render(); toast(rest ? "Order saved 🚗" : "Recipe saved 👩‍🍳"); openRecipe(rec.id);
   };
 }
 
@@ -530,10 +546,12 @@ function openAddMenu() {
     <button data-a="checkin"><span class="ae">🫶</span><b>Daily check-in</b><small>Tummy, pain, energy</small></button>
     <button data-a="recipe"><span class="ae">👩‍🍳</span><b>New recipe</b><small>Save your own + a photo</small></button>
     <button data-a="lab"><span class="ae">🧪</span><b>Lab result</b><small>CRP, calprotectin…</small></button>
-    <button data-a="import" style="grid-column:1 / -1"><span class="ae">📌</span><b>Import from a link</b><small>Pinterest pin or any recipe website</small></button></div>`);
+    <button data-a="build" style="grid-column:1 / -1"><span class="ae">🎲</span><b>Build me a meal</b><small>Can't think of anything? One tap.</small></button>
+    <button data-a="order"><span class="ae">🚗</span><b>Restaurant order</b><small>Save what you get when you eat out</small></button>
+    <button data-a="import"><span class="ae">📌</span><b>Import from a link</b><small>Pinterest pin or any recipe website</small></button></div>`);
   $$("[data-a]", w).forEach(b => b.onclick = () => {
     w.close();
-    ({ ate: () => openAte(null), checkin: () => openCheckin(), recipe: () => openRecipeEditor(), lab: () => openLab(), import: () => openImport() })[b.dataset.a]();
+    ({ ate: () => openAte(null), checkin: () => openCheckin(), recipe: () => openRecipeEditor(), lab: () => openLab(), import: () => openImport(), order: () => openRecipeEditor(null, { restaurant: true }), build: () => openBuilder() })[b.dataset.a]();
   });
 }
 
@@ -624,6 +642,7 @@ function renderTrack() {
     Charts.line($("#lab" + i), { points: ls.map(l => ({ x: l.date, y: l.value, l })), connectGaps: true, color: "var(--warn)", height: 150, tipFmt: p => `${p.y} ${esc(p.l.unit)}${p.l.note ? "<br>" + esc(p.l.note).slice(0, 40) : ""}` });
   });
   $("#addLab").onclick = () => openLab();
+  $$("[data-look]").forEach(b => b.onclick = () => { S.labLook = +b.dataset.look; renderTrack(); });
   $$("[data-lft]").forEach(b => b.onclick = () => { S.labFoodTest = b.dataset.lft; renderTrack(); });
   $$("[data-win]").forEach(b => b.onclick = () => { S.openWin = S.openWin === b.dataset.win ? null : b.dataset.win; renderTrack(); });
   const hm = $("#histMore"); if (hm) hm.onclick = () => { S.histAll = !S.histAll; renderTrack(); };
@@ -650,17 +669,19 @@ function windowDetailHTML(w) {
 function labFoodHTML(tests) {
   if (!tests.length) return "";
   const test = tests.includes(S.labFoodTest) ? S.labFoodTest : (tests.find(t => /calprotectin|crp/i.test(t)) || tests[0]);
-  const r = computeLabFood(S.meals, S.labs, findRecipe, test);
+  const look = S.labLook || 0;
+  const r = computeLabFood(S.meals, S.labs, findRecipe, test, look);
+  const lookSeg = `<div class="small-print" style="margin:4px 0 6px">Look at food from:</div><div class="seg">${[[0, "Whole gap"], [28, "Last 4 wks"], [56, "Last 8 wks"]].map(([d, t]) => `<button data-look="${d}" class="${look === d ? "on" : ""}">${t}</button>`).join("")}</div>`;
   const seg = tests.length > 1 ? `<div class="seg">${tests.map(t => `<button data-lft="${esc(t)}" class="${t === test ? "on" : ""}">${esc(t)}</button>`).join("")}</div>` : "";
   if (r.readings < 2) return `<div class="panel"><h3>🔎 Labs vs. food</h3>${seg}<div class="chart-empty">Add at least 2 ${esc(test)} results and this lines them up against what you ate in between.</div></div>`;
   const ws = r.windows.slice().reverse();
   const latest = ws[0], unit = esc(latest.to.unit || "");
   const fmt = d => Charts.fmtDay(d);
   const maxS = r.suspects.length ? r.suspects[0].score : 1;
-  return `<div class="panel"><h3>🔎 Labs vs. food</h3><div class="ps">What you ate between each ${esc(test)} test. Salt, pepper, oils and dried herbs are skipped.</div>${seg}
+  return `<div class="panel"><h3>🔎 Labs vs. food</h3><div class="ps">What you ate between each ${esc(test)} test. Salt, pepper, oils and dried herbs are skipped. Tests months apart? Try “Last 4 wks” to focus on the stretch right before each test.</div>${seg}${lookSeg}
     <div class="lf-latest" style="border-color:${DIR[latest.dir].c}">
       <div class="lf-head">${DIR[latest.dir].e} <b>${esc(test)} ${DIR[latest.dir].t}</b></div>
-      <div class="lf-nums">${latest.from.value} → <b>${latest.to.value}</b> ${unit} <span>${fmt(latest.from.date)} → ${fmt(latest.to.date)}</span></div>
+      <div class="lf-nums">${latest.from.value} → <b>${latest.to.value}</b> ${unit} <span>${fmt(latest.from.date)} → ${fmt(latest.to.date)}${latest.startDay !== latest.from.date ? ` · food from ${fmt(latest.startDay)} on` : ""}</span></div>
       ${windowDetailHTML(latest)}
     </div>
     ${r.suspects.length ? `<div class="sec">Showed up more before rises <span class="conf">${r.confidence}</span></div>
@@ -691,25 +712,34 @@ function historyHTML() {
 function renderMe() {
   const favs = allRecipes().filter(r => S.favs.has(r.id));
   const ruleCount = Object.values(S.rules).reduce((a, l) => a + l.length, 0);
+  const orders = S.userRecipes.filter(r => r.restaurant), mine = S.userRecipes.filter(r => !r.restaurant);
   $("#view").innerHTML = `
     <div class="top"><div><h1>${S.name ? esc(S.name) + "'s" : "My"} kitchen</h1><div class="sub">Saved stuff, your recipes, your rules</div></div>${flareChip()}</div>
     <div class="menu-list">
+      <button id="mIngs"><span class="mi">📒</span>My ingredients<span class="ma">${Object.keys(S.ing).length} rated ›</span></button>
       <button id="mRules"><span class="mi">📝</span>My food rules<span class="ma">${ruleCount} items ›</span></button>
       <button id="mName"><span class="mi">👋</span>My name<span class="ma">${esc(S.name || "—")} ›</span></button>
+      <button id="mAbout"><span class="mi">📄</span>About, terms & privacy<span class="ma">›</span></button>
       <button id="mBackup"><span class="mi">💾</span>Back up my stuff<span class="ma">›</span></button>
       <button id="mRestore"><span class="mi">♻️</span>Restore from backup<span class="ma">›</span></button>
     </div>
     <div class="sec">❤️ Saved (${favs.length})</div>
     ${favs.length ? `<div class="grid">${favs.map(tileHTML).join("")}</div>` : `<div class="empty" style="padding:20px">Double-tap any food in the feed to save it.</div>`}
-    <div class="sec">👩‍🍳 My recipes (${S.userRecipes.length})</div>
-    ${S.userRecipes.length ? `<div class="grid">${S.userRecipes.map(tileHTML).join("")}</div>` : ""}
+    <div class="sec">👩‍🍳 My recipes (${mine.length})</div>
+    ${mine.length ? `<div class="grid">${mine.map(tileHTML).join("")}</div>` : ""}
     <div class="actions"><button class="btn" id="mNew">＋ Add a recipe</button></div>
+    <div class="sec">🚗 My restaurant orders (${orders.length})</div>
+    ${orders.length ? `<div class="grid">${orders.map(tileHTML).join("")}</div>` : `<div class="small-print" style="margin-top:0">Save your usual orders (like nuggets + fries) to log them in one tap.</div>`}
+    <div class="actions"><button class="btn" id="mOrder">＋ Add a restaurant order</button></div>
     <input type="file" id="restoreFile" accept="application/json,.json" style="display:none">`;
   bindFlare(); bindTiles();
   $("#mRules").onclick = openRules;
+  $("#mIngs").onclick = () => openNotebook();
   $("#mNew").onclick = () => openRecipeEditor();
+  $("#mOrder").onclick = () => openRecipeEditor(null, { restaurant: true });
   $("#mName").onclick = async () => { const n = prompt("What should the app call you?", S.name); if (n === null) return; S.name = n.trim(); await DB.setKV("name", S.name); render(); };
   $("#mBackup").onclick = backup;
+  $("#mAbout").onclick = openAbout;
   $("#mRestore").onclick = () => $("#restoreFile").click();
   $("#restoreFile").onchange = e => restore(e.target.files[0]);
 }
@@ -779,6 +809,74 @@ function openPasteRules() {
     await DB.setKV("rules", S.rules);
     w.close(); render(); toast("Rules saved ✅"); openRules();
   };
+}
+
+/* ---------------- WELCOME + ABOUT / TERMS / PRIVACY ---------------- */
+const APP = () => (window.APP_CONFIG && window.APP_CONFIG.appName) || "this app";
+const DISCLAIMER = () => `
+  <p><b>${esc(APP())} is a helper, not medical advice.</b> It helps you keep track of food, symptoms and lab results and notice patterns. It doesn't diagnose, treat, or tell you what to eat or avoid.</p>
+  <p><b>Food filters can miss things.</b> They match words in ingredient lists, which can be incomplete, wrong or out of date. Always read labels, and if you have an allergy, double-check before you eat.</p>
+  <p><b>Talk to your care team</b> — your GI doctor or a dietitian — before changing your diet, and get medical help right away for severe symptoms.</p>`;
+
+function openWelcome() {
+  const w = openSheet(`
+    <div style="text-align:center;font-size:56px;margin-top:8px">🍲</div>
+    <h2 style="text-align:center;margin:6px 0 4px">Welcome to ${esc(APP())}</h2>
+    <div class="small-print" style="text-align:center;margin:0 0 16px">Food that sounds good — and fits your rules.</div>
+    <div class="welcome-list">
+      <div>📸 <b>A feed of food you can actually eat</b>, filtered by your own food rules</div>
+      <div>✨ <b>Cravings</b> for when nothing sounds good</div>
+      <div>✅ <b>Log what you eat</b> with stars, notes and how it sat</div>
+      <div>📈 <b>See patterns</b> between food, how you feel and your labs</div>
+      <div>🔒 <b>Private:</b> everything stays on this phone. No account, no tracking.</div>
+    </div>
+    <div class="disclaimer">${DISCLAIMER()}</div>
+    <label class="agree"><input type="checkbox" id="wAgree"> I understand, and I agree to the <a href="#" id="wTerms">terms</a>.</label>
+    <div class="field" style="margin-top:14px"><label>What should we call you? <span style="font-weight:600;color:var(--ink-3)">(optional)</span></label><input class="input" id="wName" placeholder="First name or nickname"></div>
+    <div class="actions"><button class="btn primary" id="wGo" disabled style="opacity:.5">Set up my food rules →</button></div>
+    <div style="text-align:center"><button class="small-print" id="wSkip" style="text-decoration:underline">Skip rules for now</button></div>`, { full: false });
+  w.querySelector(".close-x").remove(); w.querySelector(".sheet-bg").onclick = null;
+  const agree = $("#wAgree", w), go = $("#wGo", w);
+  agree.onchange = () => { go.disabled = !agree.checked; go.style.opacity = agree.checked ? 1 : .5; };
+  $("#wTerms", w).onclick = e => { e.preventDefault(); openAbout(); };
+  const finish = async next => {
+    if (!agree.checked) { toast("Please check the box first"); return; }
+    await DB.setKV("welcomed", new Date().toISOString());
+    const n = $("#wName", w).value.trim(); if (n) { S.name = n; await DB.setKV("name", n); }
+    w.close(); render(); if (next) next();
+  };
+  go.onclick = () => finish(openRules);
+  $("#wSkip", w).onclick = () => finish(() => toast("You can add food rules anytime in Me → My food rules"));
+}
+
+function openAbout() {
+  const c = window.APP_CONFIG && window.APP_CONFIG.contact;
+  openSheet(`<h2>About ${esc(APP())}</h2>
+    <div class="legal">
+      <p>${esc(APP())} is a free tool made for people living with Crohn's disease. No ads, nothing to buy, no account.</p>
+      <h3>Not medical advice</h3>${DISCLAIMER()}
+      <h3>Terms of use</h3>
+      <p>By using ${esc(APP())} you agree that:</p>
+      <ul>
+        <li>It's provided free and <b>“as is,”</b> without warranties of any kind. It may have bugs, and recipes, ingredient lists and food filters may be incomplete or wrong.</li>
+        <li>It is not a medical device and isn't a substitute for professional medical advice, diagnosis or treatment. You're responsible for your own food and health decisions.</li>
+        <li>To the fullest extent allowed by law, the people who make ${esc(APP())} aren't liable for any harm or loss from using it — including reactions to foods, missed allergens, or lost data.</li>
+        <li>Your data lives only on your device. Back it up yourself (Me → Back up my stuff); if the app or your phone's storage is deleted, it can't be recovered.</li>
+        <li>Recipes you import from other websites belong to their creators. Save them for your own personal use.</li>
+        <li>These terms may be updated; continuing to use the app means you accept the current version.</li>
+      </ul>
+      <h3>Privacy</h3>
+      <ul>
+        <li><b>We don't collect your data.</b> Your food rules, meals, check-ins, lab results, notes and photos are stored only on this phone. There are no accounts, analytics, ads or trackers.</li>
+        <li><b>Nothing is sold or shared</b> — we never receive it in the first place.</li>
+        <li><b>Discover tab:</b> loads recipes and photos from TheMealDB. Their servers see an ordinary web request, like visiting any site. Your rules and health info are never sent.</li>
+        <li><b>Import from a link:</b> the link you paste goes through a small helper that fetches the recipe page. It doesn't store links or anything about you.</li>
+        <li><b>Backups</b> are files you save yourself, wherever you choose.</li>
+      </ul>
+      <h3>Credits</h3>
+      <p>Discover recipes & photos: TheMealDB. Library photos: Foodiesfeed (CC0) and original images. Built-in recipes are written fresh; ones adapted from other cooks link to the originals.</p>
+      ${c ? `<h3>Contact</h3><p>${esc(c)}</p>` : ""}
+    </div>`);
 }
 
 /* ---------------- BACKUP / RESTORE ---------------- */

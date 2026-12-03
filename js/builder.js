@@ -1,0 +1,126 @@
+/* 🎲 Build me a meal — for when eating hurts and nothing sounds good.
+   Picks a protein + starch + soft side + flavor that pass the person's rules and
+   ingredient notebook, leaning toward what their log says sits well. */
+
+const SLOTS = [
+  { id: "protein", label: "Protein" },
+  { id: "starch", label: "Starch" },
+  { id: "side", label: "Soft side" },
+  { id: "flavor", label: "Flavor" }
+];
+const B = { tiny: false, picks: {}, locked: new Set() };
+
+function pieceAsRecipe(p) { return { title: p.name, ingredients: p.ingredients, groups: p.groups }; }
+
+function piecePool(slot) {
+  const all = window.MEAL_PIECES.filter(p => p.slot === slot)
+    .map(p => ({ p, j: judge(pieceAsRecipe(p), S.rules, S.flare, S.ing) }))
+    .filter(x => !x.j.blocked);
+  if (!B.tiny) return all;
+  const tiny = all.filter(x => x.p.tiny);
+  return tiny.length ? tiny : all;
+}
+
+function pieceWeight({ p, j }, groupDiff, recent) {
+  let w = 1;
+  if (j.loved) w += 2;
+  if (j.good.length) w += 2;
+  if (j.unsure.length) w *= 0.4;
+  if (j.cautions.length) w *= 0.6;
+  (p.groups || []).forEach(g => { if (groupDiff[g] != null) w += groupDiff[g] * 0.8; });
+  if (recent.some(n => n.includes(p.name))) w *= 0.5;   // variety: ate it in the last few days
+  return Math.max(0.1, w);
+}
+
+function pickFor(slot, avoidId) {
+  let pool = piecePool(slot);
+  if (pool.length > 1 && avoidId) pool = pool.filter(x => x.p.id !== avoidId);
+  if (!pool.length) return null;
+  const gd = {}; computeInsights(S.meals, S.checkins, 90).groups.forEach(g => { gd[g.id] = g.diff; });
+  const since = Date.now() - 3 * 864e5;
+  const recent = S.meals.filter(m => new Date(m.at) > since).map(m => (m.name || "").toLowerCase());
+  const ws = pool.map(x => pieceWeight(x, gd, recent));
+  let r = Math.random() * ws.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < pool.length; i++) { r -= ws[i]; if (r <= 0) return pool[i].p; }
+  return pool[pool.length - 1].p;
+}
+
+function shuffleMeal(all = true) {
+  SLOTS.forEach(s => { if (all || !B.locked.has(s.id)) { if (!B.locked.has(s.id)) B.picks[s.id] = pickFor(s.id, B.picks[s.id] && B.picks[s.id].id); } });
+}
+
+const cap = s => s ? s.replace(/\b[a-z]/g, c => c.toUpperCase()) : "";
+function builtMeal() {
+  const { protein, starch, side, flavor } = B.picks;
+  const main = protein ? (flavor ? `${flavor.prefix || flavor.name} ${cap(protein.name)}` : cap(protein.name)) : (flavor ? flavor.name : "Mini plate");
+  const extras = [starch && starch.name, side && side.name].filter(Boolean).map(x => x.replace(/^(.)/, c => c.toLowerCase()));
+  const title = extras.length ? `${main} with ${extras.join(" & ")}` : main;
+  const pieces = [protein, starch, side, flavor].filter(Boolean);
+  const ingredients = [...new Set(pieces.flatMap(p => p.ingredients))];
+  const groups = [...new Set(pieces.flatMap(p => p.groups || []))];
+  const steps = pieces.map(p => p.step);
+  const min = Math.max(0, ...[protein, starch, side].filter(Boolean).map(p => p.min)) + (flavor ? Math.min(flavor.min, 5) : 0);
+  return { title, ingredients, groups, steps, min };
+}
+
+function openBuilder() {
+  if (!Object.keys(B.picks).length) shuffleMeal();
+  const w = openSheet(`<div id="bBody"></div>`);
+  const paint = () => {
+    const m = builtMeal();
+    $("#bBody", w).innerHTML = `
+      <h2>🎲 Build me a meal</h2>
+      <div class="seg" id="bMode"><button data-m="full" class="${!B.tiny ? "on" : ""}">🍽️ Full plate</button><button data-m="tiny" class="${B.tiny ? "on" : ""}">🥄 Tiny meal</button></div>
+      <div class="slots">${SLOTS.map(s => { const p = B.picks[s.id]; return `
+        <div class="slot ${B.locked.has(s.id) ? "locked" : ""}">
+          <div class="slot-e">${p ? p.emoji : "—"}</div>
+          <div class="slot-t"><small>${s.label}</small><b>${p ? esc(cap(p.name)) : "Nothing fits your rules"}</b></div>
+          <button class="slot-b" data-lock="${s.id}" title="Keep this one">${B.locked.has(s.id) ? "🔒" : "🔓"}</button>
+          <button class="slot-b" data-re="${s.id}" title="Swap">🔄</button>
+          ${p ? `<button class="slot-b" data-skip="${s.id}" title="Skip">✕</button>` : ""}
+        </div>`; }).join("")}</div>
+      <div class="built">
+        <div class="built-title">${esc(m.title)}</div>
+        <div class="small-print" style="margin-top:2px">${m.min ? `About ${m.min} min` : "No cooking"} · tap 🔄 to swap a piece, 🔒 to keep it</div>
+        <ol class="steps" style="margin-top:12px">${m.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>
+      </div>
+      <div class="actions"><button class="btn" id="bShuffle">🎲 Shuffle</button><button class="btn primary" id="bAte">✅ I ate this</button></div>
+      <button class="btn ghost" id="bSave" style="width:100%">💾 Save as a recipe</button>`;
+    $$("#bMode button", w).forEach(b => b.onclick = () => { B.tiny = b.dataset.m === "tiny"; B.locked.clear(); shuffleMeal(); paint(); });
+    $$("[data-re]", w).forEach(b => b.onclick = () => { const s = b.dataset.re; B.locked.delete(s); B.picks[s] = pickFor(s, B.picks[s] && B.picks[s].id); paint(); });
+    $$("[data-lock]", w).forEach(b => b.onclick = () => { const s = b.dataset.lock; B.locked.has(s) ? B.locked.delete(s) : B.locked.add(s); paint(); });
+    $$("[data-skip]", w).forEach(b => b.onclick = () => { B.picks[b.dataset.skip] = null; B.locked.add(b.dataset.skip); paint(); });
+    $("#bShuffle", w).onclick = () => { shuffleMeal(false); paint(); };
+    $("#bAte", w).onclick = () => { w.close(); openAte(null, null, { name: m.title, ingredients: m.ingredients, groups: m.groups }); };
+    $("#bSave", w).onclick = () => {
+      w.close();
+      openRecipeEditor(null, { prefill: { title: m.title, ingredients: m.ingredients, steps: m.steps, groups: m.groups,
+        effort: m.min <= 5 ? "quick" : m.min > 40 ? "project" : "easy", time: m.min ? `${m.min} min` : "", moods: guessMoods(m.title, m.ingredients, "", m.groups), emoji: (B.picks.protein || B.picks.starch || {}).emoji || "🍽️" },
+        notice: "Built for you — tweak anything, then save." });
+    };
+  };
+  paint();
+}
+
+/* ---------- Small meals today (counts meals, never calories) ---------- */
+function mealCounterHTML() {
+  if (!S.mealGoal) return "";
+  const n = S.meals.filter(m => dayKey(m.at) === todayKey()).length;
+  const g = S.mealGoal;
+  const dots = Array.from({ length: Math.max(g, n) }, (_, i) => `<span class="mc-dot ${i < n ? "on" : ""}">${i < n ? "🍽️" : ""}</span>`).join("");
+  const msg = n === 0 ? "Small meals count — every bite helps" : n >= g ? "You hit your goal today 💛" : n === g - 1 ? "One more small meal to go" : `${g - n} more small meals today`;
+  return `<button class="meal-counter" id="mealCounter"><div class="mc-dots">${dots}</div><div class="mc-msg"><b>${n} of ${g}</b> · ${msg}</div></button>`;
+}
+function openMealGoal() {
+  const w = openSheet(`<h2>Small meals goal</h2>
+    <div class="small-print" style="margin:-8px 0 14px">How many small meals a day are you aiming for? This only counts meals — never calories or weight.</div>
+    <div class="chips">${[3, 4, 5, 6, 7, 8].map(n => `<button class="chip ${S.mealGoal === n ? "on" : ""}" data-g2="${n}">${n} a day</button>`).join("")}<button class="chip ${!S.mealGoal ? "on" : ""}" data-g2="0">Hide counter</button></div>`);
+  $$("[data-g2]", w).forEach(b => b.onclick = async () => { S.mealGoal = +b.dataset.g2; await DB.setKV("mealGoal", S.mealGoal); w.close(); render(); });
+}
+function buildCardHTML() {
+  return `<button class="build-card" id="buildCard"><span class="bc-e">🎲</span><span><b>Can't think of anything?</b><small>Build me a meal from foods that fit me</small></span><span class="go">›</span></button>`;
+}
+function bindBuildBits() {
+  const c = $("#mealCounter"); if (c) c.onclick = openMealGoal;
+  const b = $("#buildCard"); if (b) b.onclick = openBuilder;
+}

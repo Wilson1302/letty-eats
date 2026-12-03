@@ -1,8 +1,8 @@
 /* Offline support. Bump VERSION whenever you change app files so phones pick up the update. */
-const VERSION = "food-app-v7";
+const VERSION = "food-app-v9";
 const SHELL = [
   "./", "index.html", "styles.css", "manifest.webmanifest",
-  "js/config.js", "js/db.js", "js/mealdb.js", "js/rules.js", "js/charts.js", "js/app.js", "data/recipes.js", "data/favorites.js",
+  "js/config.js", "js/db.js", "js/mealdb.js", "js/rules.js", "js/charts.js", "js/app.js", "data/recipes.js", "data/favorites.js", "data/components.js", "js/notebook.js", "js/builder.js",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"
 ];
 

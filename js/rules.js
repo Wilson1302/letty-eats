@@ -77,7 +77,10 @@ const SYNONYMS = {
   "raw fruit": ["fresh berries", "fresh fruit", "fruit salad", "sliced strawberries"],
   "chicken thighs": ["chicken thigh"],
   beets: ["beet", "beetroot"],
-  "orange chicken": ["orange chicken"]
+  "orange chicken": ["orange chicken"],
+  "sugar alcohols": ["sorbitol", "xylitol", "erythritol", "maltitol", "mannitol", "isomalt"],
+  "artificial sweeteners": ["sucralose", "splenda", "aspartame", "saccharin", "acesulfame"],
+  "corn syrup": ["corn syrup", "high fructose corn syrup", "high-fructose corn syrup"]
 };
 // For these, only the listed phrases count, not the bare word (so "fried rice" isn't treated as deep-fried).
 const NO_BASE_WORD = new Set(["fried", "fried foods", "red sauce", "raw fruit"]);
@@ -109,8 +112,20 @@ function recipeMatches(recipe, term) {
 }
 
 /* Classify a recipe against the user's rules. */
-function judge(recipe, rules, flareMode) {
-  const out = { blocked: false, reason: null, cautions: [], loved: false };
+function judge(recipe, rules, flareMode, notebook) {
+  const out = { blocked: false, reason: null, cautions: [], loved: false, unsure: [], good: [] };
+  // Personal ingredient notebook: ❌ bad hides, ❓ not sure warns, ✅ good boosts.
+  let nbBad = null;
+  if (notebook) {
+    const canon = ingredientsOf(recipe.ingredients || []);
+    for (const [name, e] of Object.entries(notebook)) {
+      if (!e || !e.status) continue;
+      if (!(canon.has(name) || recipeMatches(recipe, name))) continue;
+      if (e.status === "bad" && !nbBad) nbBad = name;
+      else if (e.status === "unsure") out.unsure.push(name);
+      else if (e.status === "good") out.good.push(name);
+    }
+  }
   const check = (tier) => {
     for (const term of rules[tier] || []) { const m = recipeMatches(recipe, term); if (m) return term; }
     return null;
@@ -120,6 +135,7 @@ function judge(recipe, rules, flareMode) {
   else if ((hit = check("nogo"))) why = `can't eat: ${hit}`;
   else if (flareMode && (hit = check("flare"))) why = `flare: ${hit}`;
   else if ((hit = check("hates"))) why = `hates: ${hit}`;
+  else if (nbBad) why = `my list: ${nbBad}`;
   if (why) {
     const ex = (rules.exceptions || []).some(t => recipeMatches({ ...recipe, ingredients: [recipe.restaurant || ""], groups: [] }, t));
     if (!ex) return { ...out, blocked: true, reason: why };
@@ -127,6 +143,7 @@ function judge(recipe, rules, flareMode) {
   }
   for (const term of rules.small || []) if (recipeMatches(recipe, term)) out.cautions.push(term);
   for (const term of rules.loves || []) if (recipeMatches(recipe, term)) { out.loved = true; break; }
+  if (out.good.length) out.loved = true;
   return out;
 }
 
@@ -272,17 +289,28 @@ function splitSteps(text) {
 const STAPLES = ["salt", "pepper", "black pepper", "white pepper", "salt and pepper", "water", "ice", "cooking spray",
   "olive oil", "vegetable oil", "canola oil", "oil", "baking powder", "baking soda", "vanilla", "vanilla extract",
   "italian seasoning", "basil", "dried basil", "parsley", "oregano", "thyme", "marjoram", "rosemary", "bay leaf", "dill",
-  "cinnamon", "nutmeg", "paprika", "cornstarch", "garnish", "cinnamon sugar", "vinegar", "sea salt", "starch"];
+  "cinnamon", "nutmeg", "paprika", "cornstarch", "garnish", "cinnamon sugar", "sea salt", "starch"];
 
 // Many ways of writing the same thing → one name.
 const ING_ALIASES = [
+  // ---- exact types matter for Crohn's, so these stay separate ----
+  [/high[- ]fructose corn syrup|hfcs/, "high-fructose corn syrup"], [/corn syrup/, "corn syrup"],
+  [/sorbitol|xylitol|erythritol|maltitol|mannitol|isomalt/, m => m[0]],
+  [/sucralose|splenda/, "sucralose"], [/aspartame/, "aspartame"], [/stevia/, "stevia"], [/monk ?fruit/, "monk fruit"],
+  [/maple syrup/, "maple syrup"], [/agave/, "agave"], [/molasses|treacle/, "molasses"], [/coconut sugar/, "coconut sugar"],
+  [/brown sugar/, "brown sugar"], [/powdered sugar|confectioners|icing sugar/, "powdered sugar"],
+  [/apple cider vinegar|cider vinegar/, "apple cider vinegar"], [/balsamic/, "balsamic vinegar"], [/red wine vinegar/, "red wine vinegar"],
+  [/white wine vinegar/, "white wine vinegar"], [/rice (wine )?vinegar/, "rice vinegar"], [/malt vinegar/, "malt vinegar"],
+  [/distilled vinegar|white vinegar/, "white vinegar"], [/sherry vinegar/, "sherry vinegar"],
+  [/almond flour|coconut flour|oat flour|whole wheat flour|chickpea flour|gluten[- ]free flour/, m => m[0]],
+  [/lactose[- ]free/, "lactose-free dairy"], [/peanut butter/, "peanut butter"], [/almond butter|cashew butter/, m => m[0]], [/apple butter/, "apple butter"], [/butternut/, "butternut squash"], [/cocoa butter/, "cocoa butter"], [/inulin|chicory root/, "inulin"],
   [/heavy (whipping )?cream|whipping cream|double cream/, "cream"],
   [/half (and|&) half/, "half & half"],
   [/sour cream/, "sour cream"], [/cream cheese/, "cream cheese"], [/cottage cheese/, "cottage cheese"], [/ricotta/, "ricotta"],
   [/goat cheese/, "goat cheese"],
   [/mozzarella|cheddar|parmesan|parmigiano|colby|monterey|jack cheese|swiss|provolone|gruyere|american cheese|feta|cheese/, "cheese"],
   [/oat milk/, "oat milk"], [/almond milk/, "almond milk"], [/soy milk/, "soy milk"], [/coconut milk/, "coconut milk"], [/lactose[- ]free milk/, "lactose-free milk"],
-  [/milk/, "milk"], [/butter(?!milk)/, "butter"], [/yogh?urt/, "yogurt"],
+  [/milk/, "milk"], [/\bbutter\b(?!milk)/, "butter"], [/yogh?urt/, "yogurt"],
   [/breaded chicken|chicken (strips|tenders|nuggets)/, "breaded chicken"], [/chicken/, "chicken"], [/turkey/, "turkey"],
   [/bacon/, "bacon"], [/ham\b/, "ham"], [/sausage/, "sausage"], [/beef|steak/, "beef"], [/pork/, "pork"],
   [/salmon/, "salmon"], [/tuna/, "tuna"], [/shrimp|prawn/, "shrimp"],
@@ -291,7 +319,7 @@ const ING_ALIASES = [
   [/rotini|ziti|penne|spaghetti|macaroni|elbow|cavatappi|fettuccine|linguine|noodle|pasta/, "pasta"],
   [/bread ?crumbs|panko/, "bread crumbs"], [/biscuit/, "biscuit dough"], [/sourdough|bread|toast|bun|baguette/, "bread"],
   [/rice flour/, "rice flour"], [/corn, potato and tapioca starch|potato starch|tapioca|modified food starch/, "starch"], [/flour/, "flour"], [/brown rice/, "brown rice"], [/rice/, "white rice"], [/potato/, "potatoes"],
-  [/brown sugar|granulated sugar|powdered sugar|\bsugar\b/, "sugar"], [/honey/, "honey"], [/caramel/, "caramel"], [/chocolate/, "chocolate"],
+  [/granulated sugar|cane sugar|white sugar|\bsugar\b/, "white sugar"], [/honey/, "honey"], [/caramel/, "caramel"], [/chocolate/, "chocolate"],
   [/garlic/, "garlic"], [/green onion|scallion|spring onion/, "green onion"], [/onion|shallot/, "onion"],
   [/cayenne|chil(l)?i|red pepper flake|jalape|sriracha|hot sauce/, "hot spice"],
   [/bell pepper|red pepper|green pepper|yellow pepper/, "bell pepper"],
@@ -299,16 +327,19 @@ const ING_ALIASES = [
   [/peanut oil/, "peanut oil (refined)"], [/peanut/, "peanut"], [/almond|walnut|pecan|cashew|pistachio|hazelnut/, "tree nuts"],
   [/corn\b/, "corn"], [/cucumber/, "cucumber"], [/olive(?! oil)/, "olives"], [/mushroom/, "mushrooms"], [/broccoli/, "broccoli"],
   [/spinach/, "spinach"], [/carrot/, "carrots"], [/peas\b/, "peas"], [/pineapple/, "pineapple"], [/\bapples?\b/, "apples"], [/banana/, "banana"], [/lemon/, "lemon"],
-  [/coffee|espresso/, "coffee"], [/vinegar/, "vinegar"], [/wine/, "wine"], [/beans?\b|lentil|chickpea/, "beans"]
+  [/coffee|espresso/, "coffee"], [/vinegar/, "vinegar (unspecified)"], [/wine/, "wine"], [/beans?\b|lentil|chickpea/, "beans"]
 ];
-const QTY_WORDS = /\b(\d+([\/.]\d+)?|[¼½¾⅓⅔⅛]|cups?|c\.|tbsps?|tablespoons?|tsps?|teaspoons?|oz|ounces?|lbs?|pounds?|g|grams?|kg|ml|l|cans?|packages?|pkg|box(es)?|bags?|sticks?|slices?|cloves?|pinch(es)?|dash(es)?|handfuls?|bunch(es)?|sprigs?|pieces?|strips?|scoops?|large|small|medium|fresh|chopped|minced|diced|shredded|grated|sliced|cooked|uncooked|raw|boneless|skinless|frozen|ripe|smooth|unsalted|salted|low[- ]sodium|finely|thinly|packed|softened|melted|cold|whole|ground|extra[- ]virgin|plain|dry|dried|crushed|canned|baby|optional|to taste|for serving|for the top|refrigerated|about|of|juice)\b/g;
+const QTY_WORDS = /\b(\d+([\/.]\d+)?|[¼½¾⅓⅔⅛]|cups?|c\.|tbsps?|tablespoons?|tsps?|teaspoons?|oz|ounces?|lbs?|pounds?|g|grams?|kg|ml|l|cans?|packages?|pkg|box(es)?|bags?|sticks?|slices?|cloves?|pinch(es)?|dash(es)?|handfuls?|bunch(es)?|sprigs?|pieces?|strips?|scoops?|stalks?|ribs?|fillets?|heads?|ears?|bulbs?|links?|wedges?|leaves|sheets?|jars?|pouch(es)?|containers?|bottles?|inch(es)?|cubes?|halves|halved|trimmed|peeled|cut|into|thin|thick|bite[- ]size|and|for|the|a|an|some|little|lean|sliced|chunks?|large|small|medium|fresh|chopped|minced|diced|shredded|grated|sliced|cooked|uncooked|raw|boneless|skinless|frozen|ripe|smooth|unsalted|salted|low[- ]sodium|finely|thinly|packed|softened|melted|cold|whole|ground|extra[- ]virgin|plain|dry|dried|crushed|canned|baby|optional|to taste|for serving|for the top|refrigerated|about|of|juice)\b/g;
 
 function canonIngredient(line) {
-  let s = String(line).toLowerCase().replace(/\([^)]*\)/g, " ").replace(/^[^:]{1,20}:\s*/, "");
-  s = s.split(",")[0];
+  // Match on the text *including* anything in parentheses — details like "(sorbitol)" matter.
+  let s = String(line).toLowerCase().replace(/^[^:(]{1,20}:\s*/, "").split(",")[0];
   if (/^(salt (and|&) (black )?pepper)/.test(s.trim())) return null;
-  for (const [re, name] of ING_ALIASES) if (re.test(s)) return STAPLES.includes(name) ? null : name;
-  s = s.replace(QTY_WORDS, " ").replace(/[^a-z &'-]/g, " ").replace(/\s+/g, " ").trim();
+  for (const [re, name] of ING_ALIASES) {
+    const m = s.match(re);
+    if (m) { const n = typeof name === "function" ? name(m) : name; return STAPLES.includes(n) ? null : n; }
+  }
+  s = s.replace(/\([^)]*\)?/g, " ").replace(QTY_WORDS, " ").replace(/[^a-z &'-]/g, " ").replace(/\s+/g, " ").trim();
   if (!s || s.length < 3 || STAPLES.includes(s)) return null;
   return s;
 }
@@ -328,7 +359,7 @@ function ingredientsOf(lines) {
   Each pair of back-to-back readings of the same test = one "window".
   For every window we know: did the number go up, down or hold steady, and what was eaten.
 */
-function computeLabFood(meals, labs, findRecipeFn, test) {
+function computeLabFood(meals, labs, findRecipeFn, test, lookbackDays = 0) {
   const rs = labs.filter(l => l.test === test).sort((a, b) => a.date.localeCompare(b.date));
   if (rs.length < 2) return { test, windows: [], suspects: [], readings: rs.length };
   const mealIngs = meals.map(m => {
@@ -342,11 +373,13 @@ function computeLabFood(meals, labs, findRecipeFn, test) {
     const a = rs[i - 1], b = rs[i];
     const delta = b.value - a.value, pct = a.value ? delta / a.value : 0;
     const dir = pct >= 0.2 && Math.abs(delta) >= 0.5 ? "up" : pct <= -0.2 && Math.abs(delta) >= 0.5 ? "down" : "steady";
-    const ms = mealIngs.filter(m => m.day >= a.date && m.day < b.date);
+    // With long gaps between tests (e.g. 16 weeks), optionally only look at the last N days before each test.
+    const startDay = lookbackDays ? (addDays(b.date, -lookbackDays) > a.date ? addDays(b.date, -lookbackDays) : a.date) : a.date;
+    const ms = mealIngs.filter(m => m.day >= startDay && m.day < b.date);
     const counts = {};
     ms.forEach(m => m.ings.forEach(x => { counts[x] = (counts[x] || 0) + 1; }));
-    const days = Math.max(1, Math.round((new Date(b.date) - new Date(a.date)) / 864e5));
-    windows.push({ from: a, to: b, delta, pct, dir, days, mealCount: ms.length, counts });
+    const days = Math.max(1, Math.round((new Date(b.date) - new Date(startDay)) / 864e5));
+    windows.push({ from: a, to: b, delta, pct, dir, days, mealCount: ms.length, counts, startDay });
   }
   // per-window "share of meals" for each ingredient
   const rate = (w, x) => w.mealCount ? (w.counts[x] || 0) / w.mealCount : 0;
@@ -375,4 +408,36 @@ function computeLabFood(meals, labs, findRecipeFn, test) {
   const n = windows.filter(w => w.mealCount).length;
   const confidence = n >= 8 ? "Stronger pattern" : n >= 4 ? "Pattern forming" : "Early guess";
   return { test, windows, suspects, readings: rs.length, confidence, upCount: ups.length, restCount: rest.length };
+}
+
+
+/* ---------- Ingredient-level "worth a look" suggestions ----------
+   Same idea as the food-group chart, one level down: for each ingredient, how did
+   meals containing it go (how it sat + that day's and next day's check-in) vs. usual?
+   These only *suggest* rating an ingredient — the person decides. */
+function computeIngredientInsights(meals, checkins, findRecipeFn) {
+  const feelByDay = {}; checkins.forEach(c => { feelByDay[c.date] = c.feel; });
+  const scored = [], freq = {};
+  meals.forEach(m => {
+    const r = m.recipeId ? findRecipeFn(m.recipeId) : null;
+    const ings = r ? ingredientsOf(r.ingredients) : ingredientsOf(m.ingredients || []);
+    ings.forEach(x => { freq[x] = (freq[x] || 0) + 1; });
+    const parts = [];
+    if (m.sit) parts.push(SIT_SCORE[m.sit]);
+    const k = dayKey(m.at); [k, addDays(k, 1)].forEach(d => { if (feelByDay[d] != null) parts.push(feelByDay[d]); });
+    if (parts.length && ings.size) scored.push({ ings, score: parts.reduce((a, b) => a + b, 0) / parts.length });
+  });
+  const out = { rough: [], gentle: [], freq };
+  if (scored.length < 5) return out;
+  const base = scored.reduce((a, b) => a + b.score, 0) / scored.length;
+  const by = {};
+  scored.forEach(s => s.ings.forEach(x => (by[x] = by[x] || []).push(s.score)));
+  Object.entries(by).forEach(([x, arr]) => {
+    if (arr.length < 3) return;
+    const avg = arr.reduce((a, b) => a + b, 0) / arr.length, diff = avg - base;
+    if (diff <= -0.6) out.rough.push({ x, n: arr.length, diff });
+    else if (diff >= 0.5) out.gentle.push({ x, n: arr.length, diff });
+  });
+  out.rough.sort((a, b) => a.diff - b.diff); out.gentle.sort((a, b) => b.diff - a.diff);
+  return out;
 }

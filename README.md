@@ -68,7 +68,7 @@ These are patterns, not a diagnosis. Stress, sleep, infections, missed meds and 
 
 ### Pushing updates
 
-1. In `sw.js`, bump the version (`food-app-v7` becomes `food-app-v8`) so phones fetch the update.
+1. In `sw.js`, bump the version (`food-app-v8` becomes `food-app-v9`) so phones fetch the update.
 2. Run:
 
 ```powershell

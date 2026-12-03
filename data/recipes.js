@@ -153,51 +153,5 @@ window.BUILTIN_RECIPES = [
     ],
     tip: "",
     source: "https://alrightwithme.com/mouthwatering-caramel-apple-pie-bombs-11506/"
-  },
-  /* ---------- Chick-fil-A favorites (restaurant items: "steps" are ordering tips) ---------- */
-  {
-    id: "cfa-nuggets", title: "Chick-fil-A Nuggets", emoji: "🐔", hue: 4, restaurant: "Chick-fil-A",
-    moods: ["salty", "crunchy", "comfort", "warm"], effort: "order", time: "drive-thru", servings: 1,
-    groups: ["poultry", "gluten", "dairy", "eggs", "fried"],
-    ingredients: ["boneless chicken breast", "wheat flour (breading, with malted barley)", "milk (in the egg wash)", "egg (in the egg wash)", "MSG and spices (seasoning)", "peanut oil (fully refined, used for frying)"],
-    steps: ["8-count or 12-count — leftovers reheat well in an air fryer (350°F, 4–5 min).", "Grilled Nuggets are on the menu too, for days when fried feels like too much.", "Pick your sauce in the app so it's ready every time."],
-    tip: "Contains milk, egg and wheat. Fried in highly refined peanut oil.",
-    source: "https://www.chick-fil-a.com/menu-items/chick-fil-a-nuggets"
-  },
-  {
-    id: "cfa-waffle-fries", title: "Chick-fil-A Waffle Fries", emoji: "🍟", hue: 42, restaurant: "Chick-fil-A",
-    moods: ["salty", "crunchy", "comfort"], effort: "order", time: "drive-thru", servings: 1,
-    groups: ["white-starch", "fried"],
-    ingredients: ["potatoes", "canola oil (for frying)", "rice flour (light crispy coating)", "sea salt"],
-    steps: ["Medium is the regular size; large if you're hungry.", "Best eaten right away — they don't reheat as well as the nuggets."],
-    tip: "",
-    source: "https://www.chick-fil-a.com/menu-items/chick-fil-a-waffle-potato-fries"
-  },
-  {
-    id: "cfa-mac-cheese", title: "Chick-fil-A Mac & Cheese", emoji: "🧀", hue: 46, restaurant: "Chick-fil-A",
-    moods: ["creamy", "comfort", "warm", "salty"], effort: "order", time: "drive-thru", servings: 1,
-    groups: ["dairy", "gluten", "eggs"],
-    ingredients: ["macaroni (enriched wheat pasta)", "cheese (Parmesan, Cheddar, Romano blend)", "processed cheese spread", "milk", "butter", "egg yolk"],
-    steps: ["Comes in small or medium (large at some locations).", "The baked cheesy top is the best part — reheats nicely in the oven."],
-    tip: "",
-    source: "https://www.chick-fil-a.com/menu-items/mac-cheese"
-  },
-  {
-    id: "cfa-cookies-cream-shake", title: "Chick-fil-A Cookies & Cream Shake", emoji: "🥤", hue: 28, restaurant: "Chick-fil-A",
-    moods: ["sweet", "creamy"], effort: "order", time: "drive-thru", servings: 1,
-    groups: ["dairy", "sugary", "gluten"],
-    ingredients: ["milk (Icedream soft serve + shake base)", "cream (shake base + whipped cream)", "sugar", "chocolate sandwich cookie pieces", "wheat flour (in the cookies)", "maraschino cherry"],
-    steps: ["A small is plenty of fuel if a full meal feels like too much.", "Sip it slow — a shake over 20–30 minutes is still a win."],
-    tip: "",
-    source: "https://www.chick-fil-a.com/menu-items/cookies-cream-milkshake"
-  },
-  {
-    id: "cfa-combo", title: "Chick-fil-A Combo", emoji: "❤️", hue: 0, restaurant: "Chick-fil-A",
-    moods: ["comfort", "salty", "crunchy", "creamy", "sweet"], effort: "order", time: "drive-thru", servings: 1,
-    groups: ["poultry", "gluten", "dairy", "eggs", "fried", "white-starch", "sugary"],
-    ingredients: ["boneless chicken breast", "wheat flour (nugget breading)", "egg (nugget wash, mac & cheese)", "peanut oil (fully refined, nuggets are fried in it)", "MSG and spices", "potatoes", "canola oil (fries)", "rice flour (fry coating)", "macaroni (wheat pasta)", "cheese (Parmesan, Cheddar, Romano)", "processed cheese spread", "milk", "butter", "cream", "sugar", "chocolate sandwich cookie pieces", "maraschino cherry"],
-    steps: ["Nuggets + waffle fries + mac & cheese + cookies & cream shake.", "Log the whole order with one tap of “I ate this”."],
-    tip: "",
-    source: "https://www.chick-fil-a.com/menu"
   }
 ];

@@ -328,6 +328,7 @@ function openRecipe(id) {
       <div class="facts">${r.storeBought ? `${r.brand ? `<span>🏷 ${esc(r.brand)}</span>` : ""}${r.quantity ? `<span>📦 ${esc(r.quantity)}</span>` : ""}` : `<span>${r.restaurant ? "🚗 " + esc(r.restaurant) : EFFORT[r.effort] || ""}</span>${r.time && !r.restaurant ? `<span>⏱ ${esc(r.time)}</span>` : ""}${r.servings ? `<span>🍽 serves ${esc(r.servings)}</span>` : ""}`}${(() => { const k = showKcal() && kcalPerServing(r); return k ? `<span>🔥 ${k.estimated ? "≈ " : ""}${fmtKcal(k.kcal)} cal${r.servingLabel ? " per " + esc(r.servingLabel) : " / serving"}</span>` : ""; })()}</div>
       <div class="pills">${(r.moods || []).map(m => { const mo = MOODS.find(x => x.id === m); return mo ? `<span class="pill">${mo.emoji} ${mo.label}</span>` : ""; }).join("")}${cautionPills(j)}</div>
       ${r.storeBought ? snackVerdictHTML(r, j) : ""}
+      ${r.blurb ? `<div class="rd-blurb">${esc(r.blurb)}</div>` : ""}
       ${statsLine}
       <div class="actions">
         ${r.fromMealDB ? `<button class="btn" id="keepBtn">💛 Add to my recipes</button>` : `<button class="btn" id="favBtn">${S.favs.has(id) ? "❤️ Saved" : "🤍 Save"}</button>`}
@@ -336,6 +337,7 @@ function openRecipe(id) {
       <div class="sec">${r.storeBought ? "Ingredients (from the label)" : r.restaurant ? "What's in it" : "Ingredients"} <span class="sec-hint">tap to rate${r.restaurant || r.storeBought ? "" : " · 🏷 = use my brand"}</span></div><ul class="ing">${ingHTML}</ul>
       ${(r.steps || []).length ? `<div class="sec">${r.restaurant ? "Ordering tips" : "Steps"}</div><ol class="steps">${r.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}
       ${r.tip ? `<div class="tipbox">💡 ${esc(r.tip)}</div>` : ""}
+      ${(r.notes || []).length ? `<ul class="rd-notes">${r.notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
       ${r.storage ? `<div class="small-print">🧊 <b>Storing leftovers:</b> ${esc(r.storage)}</div>` : ""}
       ${showKcal() && kcalPerServing(r)?.estimated ? `<div class="small-print">🔥 Calories are estimated from the ingredients using USDA food data${kcalPerServing(r).scanned ? ` and the labels of ${kcalPerServing(r).scanned} product${kcalPerServing(r).scanned === 1 ? "" : "s"} you picked` : ""}${kcalPerServing(r).rough ? " (some ingredients weren't recognized, so it may be low)" : ""}. Tap 🏷 on an ingredient to use your exact brand.${r.builtIn ? "" : " Or set an exact number with ✏️ Edit."}</div>` : ""}
       ${r.draft ? `<div class="small-print">📝 Draft recipe — not kitchen-tested yet. If you make it, rate it so the good ones rise to the top.</div>` : ""}
@@ -959,6 +961,8 @@ function openAbout() {
       </ul>
       <h3>Credits</h3>
       <p>Discover recipes & photos: TheMealDB. Library photos: Foodiesfeed (CC0) and original images. Built-in recipes are written fresh; ones adapted from other cooks link to the originals.</p>
+      <p>Community recipes: <a href="https://openstove.org" target="_blank" rel="noopener">OpenStove</a> contributors, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>, reformatted for this app (each one links to its original). Classic recipes adapted from <i>The Boston Cooking-School Cook Book</i> (Fannie Farmer, 1896, public domain).</p>
+      <p>Calorie estimates: USDA National Nutrient Database (SR28, public domain). Store products & barcodes: <a href="https://openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a> (ODbL; photos CC BY-SA). Barcode scanner: ZXing (Apache 2.0).</p>
       ${c ? `<h3>Contact</h3><p>${esc(c)}</p>` : ""}
     </div>`);
 }

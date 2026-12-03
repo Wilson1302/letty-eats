@@ -48,6 +48,7 @@ async function init() {
   if ("serviceWorker" in navigator) watchForUpdates();
   checkSharedRecipe();
   applyLook();
+  measureTopGap();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 }
 
@@ -348,10 +349,29 @@ function tileHTML(r) {
 function bindTiles(root = document) { $$("[data-open]", root).forEach(t => t.onclick = () => openRecipe(t.dataset.open)); }
 
 /* ---------------- sheets ---------------- */
+/* How much room to leave at the top of the screen (clock / Dynamic Island).
+   Uses the phone's own safe-area value; if a home-screen app reports 0 while drawing under the status bar,
+   fall back to a 50px gap so nothing hides behind the clock. */
+function measureTopGap() {
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:fixed;top:0;left:0;visibility:hidden;padding-top:env(safe-area-inset-top,0px)";
+  document.body.appendChild(probe);
+  const inset = probe.getBoundingClientRect().height; probe.remove();
+  const standalone = navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
+  const fullHeight = Math.abs(window.innerHeight - screen.height) < 4;
+  const gap = inset >= 20 ? inset : (standalone && fullHeight && /iPhone|iPad/.test(navigator.userAgent) ? 50 : 0);
+  document.documentElement.style.setProperty("--top-gap", gap + "px");
+}
+window.addEventListener("resize", () => measureTopGap());
+
 function openSheet(html, { full = false } = {}) {
   const wrap = document.createElement("div");
   wrap.className = "sheet-wrap";
-  wrap.innerHTML = `<div class="sheet-bg"></div><div class="sheet ${full ? "full" : ""}">${full ? "" : '<div class="grabber"></div>'}<button class="close-x" aria-label="Close">✕</button>${html}</div>`;
+  // Full-screen sheets: the ✕ lives OUTSIDE the scrolling panel, on its own layer — iPhone Safari can
+  // otherwise draw the big recipe photo over a button inside a scrolling panel.
+  wrap.innerHTML = full
+    ? `<div class="sheet-bg"></div><div class="sheet full">${html}</div><button class="close-x full-x" aria-label="Close">✕</button>`
+    : `<div class="sheet-bg"></div><div class="sheet"><div class="grabber"></div><button class="close-x" aria-label="Close">✕</button>${html}</div>`;
   $("#sheet-root").appendChild(wrap);
   document.body.style.overflow = "hidden";
   const close = () => { wrap.remove(); if (!$("#sheet-root").children.length) document.body.style.overflow = ""; };

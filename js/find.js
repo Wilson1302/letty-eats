@@ -74,7 +74,7 @@ function openFind(opts = {}) {
   const row = (r, sub, extraCls = "") => {
     const j = r.storeBought ? judgeSnack(r) : judge(r, S.rules, S.flare, S.ing);
     const k = showKcal() && kcalPerServing(r);
-    const why = j.blocked ? `<span class="f-hide">${S.flare && /^flare/.test(j.reason) ? "🔥 hidden in flare mode" : "⛔ hidden · " + esc(j.reason)}</span>` : "";
+    const why = isNope(r.id) ? `<span class="f-hide">👎 not for me</span>` : j.blocked ? `<span class="f-hide">${S.flare && /^flare/.test(j.reason) ? "🔥 hidden in flare mode" : "⛔ hidden · " + esc(j.reason)}</span>` : "";
     return `<div class="f-row ${extraCls}">
       <button class="f-main" data-fopen="${esc(r.id)}"><span class="f-img">${media(r)}</span>
         <span class="f-txt"><b>${esc(r.title)}${SRC_TAG[r._src] ? ` <span class="sample-tag">${SRC_TAG[r._src]}</span>` : ""}</b>
@@ -98,8 +98,9 @@ function openFind(opts = {}) {
             <button class="f-add" data-fagain="${esc(m.id)}" aria-label="Log again">＋</button></div>`;
         }).join("");
       }
-      const favs = cands.filter(c => S.favs.has(c.r.id)).slice(0, 10);
-      if (favs.length) html += `<div class="sec">❤️ Saved</div>` + favs.map(c => row({ ...c.r, _src: c.src }, "")).join("");
+      const keep = listKeepers().slice(0, 8), want = listWant().slice(0, 8);
+      if (keep.length) html += `<div class="sec">⭐ Keepers</div>` + keep.map(r => row({ ...r, _src: "" }, triedSub(r))).join("");
+      if (want.length) html += `<div class="sec">❤️ Want to try</div>` + want.map(r => row({ ...r, _src: "" }, "")).join("");
       if (!html) html = `<div class="empty" style="padding:30px 10px"><span class="big">🔎</span>Type a recipe name, an ingredient (like “gnocchi”) or a brand.</div>`;
     } else {
       const qWords = [...new Set(raw.split(" ").filter(x => x.length > 1).map(stemW))];
@@ -107,7 +108,7 @@ function openFind(opts = {}) {
         let s = findScore(c.r, qWords, raw);
         if (!s) return null;
         if (c.src !== "library" && c.src !== "discover") s += 6;          // her own stuff first
-        s += Math.min(10, (eatCount[c.r.id] || 0) * 3) + (S.favs.has(c.r.id) ? 5 : 0);
+        s += Math.min(10, (eatCount[c.r.id] || 0) * 3) + (S.favs.has(c.r.id) ? 5 : 0) + (isKeeper(c.r.id) ? 6 : 0) - (isNope(c.r.id) ? 8 : 0);
         return { ...c, s };
       }).filter(Boolean).sort((a, b) => b.s - a.s);
       // meals she logged by name (not from a recipe) — "Mom's mac and cheese"
@@ -118,12 +119,12 @@ function openFind(opts = {}) {
       const vis = [], hid = [];
       hits.forEach(h => {
         const j = h.r.storeBought ? judgeSnack(h.r) : judge(h.r, S.rules, S.flare, S.ing);
-        (j.blocked ? hid : vis).push(h);
+        (j.blocked || isNope(h.r.id) ? hid : vis).push(h);
       });
       const LIM = 40;
       if (vis.length) html += vis.slice(0, LIM).map(h => row({ ...h.r, _src: h.src }, h.r.storeBought ? h.r.brand || "" : h.r.restaurant || (EFFORT[h.r.effort] || ""))).join("");
       if (vis.length > LIM) html += `<div class="small-print">+${vis.length - LIM} more — add another word to narrow it down</div>`;
-      if (hid.length) html += `<div class="sec">Hidden from your feed (${hid.length})</div><div class="small-print" style="margin-top:-6px">These match but are hidden by your food rules${S.flare ? " or flare mode" : ""}. You can still open or log them.</div>` +
+      if (hid.length) html += `<div class="sec">Hidden from your feed (${hid.length})</div><div class="small-print" style="margin-top:-6px">These match but are hidden by your food rules${S.flare ? ", flare mode" : ""} or 👎 Not for me. You can still open or log them.</div>` +
         hid.slice(0, 15).map(h => row({ ...h.r, _src: h.src }, "", "dim")).join("");
       // nothing (or not what she meant) → other ways to log it
       html += `<div class="sec">${hits.length || pastNamed.length ? "Not it?" : "No recipes match “" + esc(q.value.trim()) + "”"}</div>

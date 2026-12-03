@@ -3,7 +3,7 @@ const S = {
   tab: "feed",
   rules: { allergies: [], nogo: [], flare: [], small: [], hates: [], loves: [], exceptions: [] },
   flare: false,
-  favs: new Set(),
+  favs: new Set(), keepers: new Set(), nope: new Set(),
   name: "",
   photoOverrides: {},     // recipeId -> photoId (your own photo replaces the stock/AI one)
   userRecipes: [], meals: [], checkins: [], labs: [],
@@ -32,8 +32,8 @@ const LAB_TESTS = [
 
 /* ---------------- boot ---------------- */
 async function init() {
-  const [kcalGoal, mealView, weights, weightUnit, brandLinks, proteinGoal, lastBackup] = await Promise.all([DB.getKV("kcalGoal", null), DB.getKV("mealView", "both"), DB.getKV("weights", []), DB.getKV("weightUnit", "lb"), DB.getKV("brandLinks", {}), DB.getKV("proteinGoal", null), DB.getKV("lastBackup", null)]).then(a => a);
-  Object.assign(S, { kcalGoal, mealView, weights, weightUnit, links: brandLinks, proteinGoal, lastBackup });
+  const [kcalGoal, mealView, weights, weightUnit, brandLinks, proteinGoal, lastBackup, keepers, nope] = await Promise.all([DB.getKV("kcalGoal", null), DB.getKV("mealView", "both"), DB.getKV("weights", []), DB.getKV("weightUnit", "lb"), DB.getKV("brandLinks", {}), DB.getKV("proteinGoal", null), DB.getKV("lastBackup", null), DB.getKV("keepers", []), DB.getKV("nope", [])]).then(a => a);
+  Object.assign(S, { kcalGoal, mealView, weights, weightUnit, links: brandLinks, proteinGoal, lastBackup, keepers: new Set(keepers), nope: new Set(nope) });
   const [hyd, hydGoal, meds, medlogs, ing, mealGoal, rules, flare, favs, name, overrides, recipes, meals, checkins, labs, photos] = await Promise.all([
     DB.getKV("hydration", {}), DB.getKV("hydGoal", { oz: 74, ors: 0, on: true }), DB.all("meds"), DB.all("medlogs"),
     DB.getKV("ingredients", {}), DB.getKV("mealGoal", 5),
@@ -96,7 +96,7 @@ function toast(msg) {
 const allRecipes = () => { const mine = new Set(S.userRecipes.map(r => r.id)); return [...window.BUILTIN_RECIPES.map(r => ({ ...r, builtIn: true })).filter(r => !mine.has(r.id)), ...S.userRecipes].map(withLinks); };
 const findRecipe = id => withLinks(S.userRecipes.find(r => r.id === id) || (b => b && { ...b, builtIn: true })(window.BUILTIN_RECIPES.find(r => r.id === id)) || MealDB.find(id));
 function visibleRecipes() {
-  return allRecipes().map(r => ({ r, j: judge(r, S.rules, S.flare, S.ing) })).filter(x => !x.j.blocked);
+  return allRecipes().filter(r => !S.nope.has(r.id)).map(r => ({ r, j: judge(r, S.rules, S.flare, S.ing) })).filter(x => !x.j.blocked);
 }
 function recipeStats(id) {
   const ms = S.meals.filter(m => m.recipeId === id).sort((a, b) => b.at.localeCompare(a.at));
@@ -210,7 +210,8 @@ function renderFeed() {
           ${media(r)}
           <div class="shade"></div>
           <div class="meta"><h2>${esc(r.title)}</h2><div class="pills">${pillsFor(r, j)}</div></div>
-          <button class="heart" data-fav="${esc(r.id)}">${S.favs.has(r.id) ? "❤️" : "🤍"}</button>
+          ${isKeeper(r.id) ? `<span class="keep-badge big">⭐ Keeper</span>` : tried(r.id) ? `<span class="keep-badge big tried">✅ Tried</span>` : ""}
+          <button class="heart" data-fav="${esc(r.id)}" aria-label="Want to try">${S.favs.has(r.id) ? "❤️" : "🤍"}</button>
         </div>`).join("") || `<div class="empty"><span class="big">🥺</span>Nothing fits the current food rules.${S.flare ? "<br>Try turning Flare mode off, or add more flare-safe recipes." : ""}</div>`}
     </div>
     ${ordered.length > S.feedLimit ? `<div class="feed-more" id="feedMore">Loading more… (${S.feedLimit} of ${ordered.length})</div>` : ordered.length > 50 ? `<div class="small-print" style="text-align:center;margin:16px 0">That's all ${ordered.length} — use 🔎 Find to search</div>` : ""}`;
@@ -291,11 +292,6 @@ function favBurst(card) {
   setTimeout(() => b.remove(), 750);
   const h = card.querySelector("[data-fav]"); if (h) h.textContent = "❤️";
 }
-async function toggleFav(id) {
-  S.favs.has(id) ? S.favs.delete(id) : S.favs.add(id);
-  await DB.setKV("favs", [...S.favs]);
-  toast(S.favs.has(id) ? "Saved 💛" : "Removed from saved");
-}
 
 /* ---------------- CRAVINGS ---------------- */
 function renderCrave() {
@@ -370,8 +366,12 @@ function openRecipe(id) {
       ${r.blurb ? `<div class="rd-blurb">${esc(r.blurb)}</div>` : ""}
       ${statsLine}
       <div class="actions">
-        ${r.fromMealDB ? `<button class="btn" id="keepBtn">💛 Add to my recipes</button>` : `<button class="btn" id="favBtn">${S.favs.has(id) ? "❤️ Saved" : "🤍 Save"}</button>`}
+        ${r.fromMealDB ? `<button class="btn" id="keepBtn">💛 Add to my recipes</button>` : `<button class="btn" id="favBtn">${S.favs.has(id) ? "❤️ Want to try" : "🤍 Want to try"}</button>`}
         <button class="btn primary" id="ateBtn">✅ I ate this</button>
+      </div>
+      <div class="rd-lists">
+        <button class="chip ${isKeeper(id) ? "on" : ""}" id="keeperBtn">${isKeeper(id) ? "⭐ Keeper" : "☆ Keeper"}${keeperByRating(id) && !S.keepers.has(id) ? ` <span style="color:var(--ink-3)">· rated ${avgStars(id).toFixed(1)}★</span>` : ""}</button>
+        <button class="chip ${isNope(id) ? "on" : ""}" id="nopeBtn">${isNope(id) ? "👎 Not for me · undo" : "👎 Not for me"}</button>
       </div>
       <div class="sec">${r.storeBought ? "Ingredients (from the label)" : r.restaurant ? "What's in it" : "Ingredients"} <span class="sec-hint">tap to rate${r.restaurant || r.storeBought ? "" : " · 🏷 = use my brand"}</span></div><ul class="ing">${ingHTML}</ul>
       ${(r.steps || []).length ? `<div class="sec">${r.restaurant ? "Ordering tips" : "Steps"}</div><ol class="steps">${r.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}
@@ -391,7 +391,9 @@ function openRecipe(id) {
       ${r.builtIn ? "" : `<div class="actions"><button class="btn" id="editBtn">✏️ Edit</button><button class="btn danger" id="delBtn">🗑 Delete</button></div>`}
     </div>`, { full: true });
   if (r.fromMealDB) $("#keepBtn", w).onclick = async () => { $("#keepBtn", w).textContent = "Saving…"; await saveToMine(r); S.favs.add(id); await DB.setKV("favs", [...S.favs]); w.close(); render(); toast("Added to your recipes 💛"); openRecipe(id); };
-  else $("#favBtn", w).onclick = async () => { await toggleFav(id); $("#favBtn", w).textContent = S.favs.has(id) ? "❤️ Saved" : "🤍 Save"; render(); };
+  else $("#favBtn", w).onclick = async () => { await toggleFav(id); $("#favBtn", w).textContent = "❤️ Want to try".replace("❤️", S.favs.has(id) ? "❤️" : "🤍"); render(); };
+  $("#keeperBtn", w).onclick = async () => { await toggleKeeper(id); w.close(); render(); openRecipe(id); };
+  $("#nopeBtn", w).onclick = async () => { const was = isNope(id); await toggleNope(id); render(); if (!was) w.close(); else { w.close(); openRecipe(id); } };
   $("#shareBtn", w).onclick = () => shareRecipe(r);
   $$("[data-link]", w).forEach(b => b.onclick = e => { e.stopPropagation(); openLinkIngredient(r, r.ingredients[+b.dataset.link], () => { w.close(); render(); openRecipe(id); }); });
   $$("[data-rate]", w).forEach(li => li.onclick = () => openRateIngredient(li.dataset.rate, () => { w.close(); render(); openRecipe(id); }, li.dataset.form));
@@ -841,11 +843,12 @@ function historyHTML() {
 
 /* ---------------- ME ---------------- */
 function renderMe() {
-  const favs = allRecipes().filter(r => S.favs.has(r.id));
   const ruleCount = Object.values(S.rules).reduce((a, l) => a + l.length, 0);
   const orders = S.userRecipes.filter(r => r.restaurant), snacks = S.userRecipes.filter(r => r.storeBought), mine = S.userRecipes.filter(r => !r.restaurant && !r.storeBought);
   $("#view").innerHTML = `
     <div class="top"><div><h1>${S.name ? esc(S.name) + "'s" : "My"} kitchen</h1><div class="sub">Saved stuff, your recipes, your rules</div></div>${flareChip()}</div>
+    ${listsHTML()}
+    <div class="sec">Settings & tools</div>
     <div class="menu-list">
       <button id="mReport"><span class="mi">🩺</span>Doctor report<span class="ma">›</span></button>
       <button id="mPlates"><span class="mi">🍽️</span>Plates & calories<span class="ma">${S.mealGoal ? S.mealGoal + " a day" + (S.kcalGoal ? " · " + fmtKcal(S.kcalGoal) + " cal" : "") : "hidden"} ›</span></button>
@@ -859,8 +862,6 @@ function renderMe() {
       <button id="mRestore"><span class="mi">♻️</span>Restore from backup<span class="ma">›</span></button>
       <button id="mBug"><span class="mi">🐞</span>Report a problem<span class="ma">›</span></button>
     </div>
-    <div class="sec">❤️ Saved (${favs.length})</div>
-    ${favs.length ? `<div class="grid">${favs.map(tileHTML).join("")}</div>` : `<div class="empty" style="padding:20px">Double-tap any food in the feed to save it.</div>`}
     <div class="sec">👩‍🍳 My recipes (${mine.length})</div>
     ${mine.length ? `<div class="grid">${mine.map(tileHTML).join("")}</div>` : ""}
     <div class="actions"><button class="btn" id="mNew">＋ Add a recipe</button></div>
@@ -880,6 +881,7 @@ function renderMe() {
   $("#mReport").onclick = openReportPicker;
   $("#mNew").onclick = () => openRecipeEditor();
   $("#mBug").onclick = openReportProblem;
+  bindLists($("#view"));
   $("#mSnack").onclick = openSnackFinder;
   $("#mOrder").onclick = () => openRecipeEditor(null, { restaurant: true });
   $("#mName").onclick = async () => { const n = prompt("What should the app call you?", S.name); if (n === null) return; S.name = n.trim(); await DB.setKV("name", S.name); render(); };

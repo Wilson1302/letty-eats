@@ -245,7 +245,7 @@ function openSnack(s) {
     const rec = { ...s, createdAt: new Date().toISOString() };
     await DB.put("recipes", rec);
     S.userRecipes = [...S.userRecipes.filter(x => x.id !== rec.id), rec];
-    S.favs.add(rec.id); await DB.setKV("favs", [...S.favs]);
+    S.keepers.add(rec.id); await DB.setKV("keepers", [...S.keepers]);   // a saved snack = one she likes
     return rec;
   };
   $("#snkSave", w).onclick = async () => { await save(); w.close(); render(); toast("Saved to your snacks 💛"); openRecipe(s.id); };

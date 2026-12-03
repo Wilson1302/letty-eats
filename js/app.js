@@ -693,11 +693,11 @@ function openAddMenu() {
     <button data-a="checkin"><span class="ae">🫶</span><b>Daily check-in</b><small>Tummy, pain, energy</small></button>
     <button data-a="recipe"><span class="ae">👩‍🍳</span><b>New recipe</b><small>Save your own + a photo</small></button>
     <button data-a="lab"><span class="ae">🧪</span><b>Lab result</b><small>CRP, calprotectin…</small></button>
+    <button data-a="import"><span class="ae">📌</span><b>Import from a link</b><small>Pinterest pin or any recipe website</small></button>
+    <button data-a="snack"><span class="ae">🛒</span><b>Check a store snack</b><small>Read a label against your rules</small></button>
     <button data-a="build" style="grid-column:1 / -1"><span class="ae">🎲</span><b>Build me a meal</b><small>Can't think of anything? One tap.</small></button>
     <button data-a="med"><span class="ae">💊</span><b>Took a med</b><small>Pill, shot or infusion</small></button>
     <button data-a="order"><span class="ae">🚗</span><b>Restaurant order</b><small>Save what you get when you eat out</small></button>
-    <button data-a="import"><span class="ae">📌</span><b>Import from a link</b><small>Pinterest pin or any recipe website</small></button>
-    <button data-a="snack"><span class="ae">🛒</span><b>Check a store snack</b><small>Read a label against your rules</small></button>
     <button data-a="drink"><span class="ae">💧</span><b>Drink</b><small>Water, rehydration, other</small></button>
     <button data-a="weight"><span class="ae">⚖️</span><b>Weight</b><small>For your doctor's trend chart</small></button>
     <button data-a="shared" style="grid-column:1 / -1"><span class="ae">📥</span><b>Add a shared recipe</b><small>Someone sent you a recipe link</small></button></div>`);

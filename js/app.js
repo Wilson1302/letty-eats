@@ -14,7 +14,7 @@ const S = {
   ing: {},                // personal ingredient notebook: name -> { status: good|ok|bad|unsure, note, at }
   mealGoal: 5,
   hyd: {}, hydGoal: { oz: 74, ors: 0, on: true },
-  kcalGoal: null, mealView: "both", weights: [], weightUnit: "lb",
+  kcalGoal: null, mealView: "both", weights: [], weightUnit: "lb", links: {},
   meds: [], medlogs: []
 };
 
@@ -32,8 +32,8 @@ const LAB_TESTS = [
 
 /* ---------------- boot ---------------- */
 async function init() {
-  const [kcalGoal, mealView, weights, weightUnit] = await Promise.all([DB.getKV("kcalGoal", null), DB.getKV("mealView", "both"), DB.getKV("weights", []), DB.getKV("weightUnit", "lb")]);
-  Object.assign(S, { kcalGoal, mealView, weights, weightUnit });
+  const [kcalGoal, mealView, weights, weightUnit, brandLinks] = await Promise.all([DB.getKV("kcalGoal", null), DB.getKV("mealView", "both"), DB.getKV("weights", []), DB.getKV("weightUnit", "lb"), DB.getKV("brandLinks", {})]).then(a => a);
+  Object.assign(S, { kcalGoal, mealView, weights, weightUnit, links: brandLinks });
   const [hyd, hydGoal, meds, medlogs, ing, mealGoal, rules, flare, favs, name, overrides, recipes, meals, checkins, labs, photos] = await Promise.all([
     DB.getKV("hydration", {}), DB.getKV("hydGoal", { oz: 74, ors: 0, on: true }), DB.all("meds"), DB.all("medlogs"),
     DB.getKV("ingredients", {}), DB.getKV("mealGoal", 5),
@@ -63,8 +63,8 @@ function toast(msg) {
 }
 
 /* ---------------- recipes ---------------- */
-const allRecipes = () => { const mine = new Set(S.userRecipes.map(r => r.id)); return [...window.BUILTIN_RECIPES.map(r => ({ ...r, builtIn: true })).filter(r => !mine.has(r.id)), ...S.userRecipes]; };
-const findRecipe = id => S.userRecipes.find(r => r.id === id) || window.BUILTIN_RECIPES.map(r => ({ ...r, builtIn: true })).find(r => r.id === id) || MealDB.find(id);
+const allRecipes = () => { const mine = new Set(S.userRecipes.map(r => r.id)); return [...window.BUILTIN_RECIPES.map(r => ({ ...r, builtIn: true })).filter(r => !mine.has(r.id)), ...S.userRecipes].map(withLinks); };
+const findRecipe = id => withLinks(S.userRecipes.find(r => r.id === id) || (b => b && { ...b, builtIn: true })(window.BUILTIN_RECIPES.find(r => r.id === id)) || MealDB.find(id));
 function visibleRecipes() {
   return allRecipes().map(r => ({ r, j: judge(r, S.rules, S.flare, S.ing) })).filter(x => !x.j.blocked);
 }
@@ -310,10 +310,13 @@ function openRecipe(id) {
   const j = r.storeBought ? judgeSnack(r) : judge(r, S.rules, S.flare, S.ing);
   const st = recipeStats(id);
   const hitWords = j.cautions;
-  const ingHTML = (r.ingredients || []).map(i => {
+  const ingHTML = (r.ingredients || []).map((i, idx) => {
+    const lk = r.linked && r.linked[i];
+    const brandBtn = r.restaurant || r.storeBought ? "" : `<button class="ing-link ${lk ? "on" : ""}" data-link="${idx}" aria-label="use my brand">🏷</button>`;
+    const brandLine = lk ? `<small class="ing-brand">🏷 ${esc(productLabel(lk))}${lk.kcal100 ? "" : " · no calories on file"}</small>` : "";
     const hit = hitWords.some(t => recipeMatches({ title: "", ingredients: [i], groups: [] }, t));
     const c = canonIngredient(i), fm = c ? formOf(r, i) : "", e = c ? ((fm && S.ing[c + "|" + fm]) || S.ing[c]) : null, st = e ? e.status : null;
-    return `<li class="${hit ? "hit" : ""} ${c ? "rateable" : ""}" ${c ? `data-rate="${esc(c)}" data-form="${fm}"` : ""}>${st ? `<span class="ing-dot">${ING_STATUS[st].e}</span>` : hit ? "⚠️ " : ""}${esc(i)}${c ? `<span class="ing-tap">${st ? "" : "rate"}</span>` : ""}</li>`;
+    return `<li class="${hit ? "hit" : ""} ${c ? "rateable" : ""}" ${c ? `data-rate="${esc(c)}" data-form="${fm}"` : ""}>${st ? `<span class="ing-dot">${ING_STATUS[st].e}</span>` : hit ? "⚠️ " : ""}<span class="ing-txt">${esc(i)}${brandLine}</span>${c ? `<span class="ing-tap">${st ? "" : "rate"}</span>` : ""}${brandBtn}</li>`;
   }).join("");
   const statsLine = st.count
     ? `<div class="stats-line">Made <b>${st.count}×</b>${st.avg ? ` · <b>${st.avg.toFixed(1)}★</b> avg` : ""}${st.satTotal ? ` · sat well <b>${st.satFine}/${st.satTotal}</b> times` : ""}</div>` : "";
@@ -330,11 +333,11 @@ function openRecipe(id) {
         ${r.fromMealDB ? `<button class="btn" id="keepBtn">💛 Add to my recipes</button>` : `<button class="btn" id="favBtn">${S.favs.has(id) ? "❤️ Saved" : "🤍 Save"}</button>`}
         <button class="btn primary" id="ateBtn">✅ I ate this</button>
       </div>
-      <div class="sec">${r.storeBought ? "Ingredients (from the label)" : r.restaurant ? "What's in it" : "Ingredients"} <span class="sec-hint">tap one to rate it</span></div><ul class="ing">${ingHTML}</ul>
+      <div class="sec">${r.storeBought ? "Ingredients (from the label)" : r.restaurant ? "What's in it" : "Ingredients"} <span class="sec-hint">tap to rate${r.restaurant || r.storeBought ? "" : " · 🏷 = use my brand"}</span></div><ul class="ing">${ingHTML}</ul>
       ${(r.steps || []).length ? `<div class="sec">${r.restaurant ? "Ordering tips" : "Steps"}</div><ol class="steps">${r.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}
       ${r.tip ? `<div class="tipbox">💡 ${esc(r.tip)}</div>` : ""}
       ${r.storage ? `<div class="small-print">🧊 <b>Storing leftovers:</b> ${esc(r.storage)}</div>` : ""}
-      ${showKcal() && kcalPerServing(r)?.estimated ? `<div class="small-print">🔥 Calories are a rough estimate from the ingredient list${kcalPerServing(r).rough ? " (some ingredients weren't recognized, so it may be low)" : ""}.${r.builtIn ? "" : " Set an exact number with ✏️ Edit."}</div>` : ""}
+      ${showKcal() && kcalPerServing(r)?.estimated ? `<div class="small-print">🔥 Calories are estimated from the ingredients using USDA food data${kcalPerServing(r).scanned ? ` and the labels of ${kcalPerServing(r).scanned} product${kcalPerServing(r).scanned === 1 ? "" : "s"} you picked` : ""}${kcalPerServing(r).rough ? " (some ingredients weren't recognized, so it may be low)" : ""}. Tap 🏷 on an ingredient to use your exact brand.${r.builtIn ? "" : " Or set an exact number with ✏️ Edit."}</div>` : ""}
       ${r.draft ? `<div class="small-print">📝 Draft recipe — not kitchen-tested yet. If you make it, rate it so the good ones rise to the top.</div>` : ""}
       ${notes ? `<div class="sec">My notes</div>${notes}` : ""}
       ${r.source || r.youtube ? `<div class="sec">Original</div><div class="actions" style="margin-top:0">${r.source ? `<a class="btn ghost" href="${esc(r.source)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">🔗 ${r.storeBought ? "Open Food Facts page" : "Recipe page"}</a>` : ""}${r.youtube ? `<a class="btn ghost" href="${esc(r.youtube)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">▶️ Video</a>` : ""}</div>` : ""}
@@ -347,6 +350,7 @@ function openRecipe(id) {
     </div>`, { full: true });
   if (r.fromMealDB) $("#keepBtn", w).onclick = async () => { $("#keepBtn", w).textContent = "Saving…"; await saveToMine(r); S.favs.add(id); await DB.setKV("favs", [...S.favs]); w.close(); render(); toast("Added to your recipes 💛"); openRecipe(id); };
   else $("#favBtn", w).onclick = async () => { await toggleFav(id); $("#favBtn", w).textContent = S.favs.has(id) ? "❤️ Saved" : "🤍 Save"; render(); };
+  $$("[data-link]", w).forEach(b => b.onclick = e => { e.stopPropagation(); openLinkIngredient(r, r.ingredients[+b.dataset.link], () => { w.close(); render(); openRecipe(id); }); });
   $$("[data-rate]", w).forEach(li => li.onclick = () => openRateIngredient(li.dataset.rate, () => { w.close(); render(); openRecipe(id); }, li.dataset.form));
   $("#ateBtn", w).onclick = async () => { if (r.fromMealDB) { await saveToMine(r); render(); } openAte(findRecipe(id)); };
   if ($("#recPhoto", w)) $("#recPhoto", w).onchange = async e => {
@@ -547,11 +551,14 @@ function openRecipeEditor(existing, opts = {}) {
     <div class="field"><label>Serves</label><input class="input" id="rServ" inputmode="numeric" value="${esc(r.servings)}" placeholder="2"></div></div>
     <div class="field"><label>Calories per serving <span style="font-weight:600;color:var(--ink-3)">(optional — blank = estimate it)</span></label><input class="input" id="rKcal" inputmode="numeric" value="${r.kcal && !r.kcalEstimated ? r.kcal : ""}" placeholder="${(() => { const k = r.ingredients.length && kcalPerServing({ ...r, kcal: null }); return k ? "≈ " + k.kcal + " estimated" : "e.g. 450"; })()}"></div>
     <div id="warns"></div>
-    <div class="field"><label>${rest ? "What's in it — one per line" : "Ingredients — one per line"}</label><textarea class="input" id="rIng" rows="6" placeholder="2 cups white rice&#10;1 chicken breast">${esc(r.ingredients.join("\n"))}</textarea></div>
+    <div class="field"><label>${rest ? "What's in it — one per line" : "Ingredients — one per line"}</label><textarea class="input" id="rIng" rows="6" placeholder="2 cups white rice&#10;1 chicken breast">${esc(r.ingredients.join("\n"))}</textarea>
+      ${rest ? "" : `<button type="button" class="btn small" id="rScan" style="margin-top:8px">📷 Scan an ingredient</button> <span class="small-print" id="rScanN">${Object.keys(r.linked || {}).length ? Object.keys(r.linked).length + " scanned" : ""}</span>`}</div>
     <div class="field"><label>${rest ? "How you order it / tips (optional)" : "Steps — one per line"}</label><textarea class="input" id="rSteps" rows="6">${esc(r.steps.join("\n"))}</textarea></div>
     <div class="field"><label>Tip (optional)</label><input class="input" id="rTip" value="${esc(r.tip)}"></div>
     <div class="field"><label>Food groups in it</label>${groupChips(r.groups)}</div>
     <div class="actions"><button class="btn primary" id="rSave">Save recipe</button></div>`);
+  const edLinks = { ...(r.linked || {}) };
+  if ($("#rScan", w)) $("#rScan", w).onclick = () => scanIntoEditor($("#rIng", w), edLinks, () => { $("#rScanN", w).textContent = Object.keys(edLinks).length + " scanned"; $("#rIng", w).dispatchEvent(new Event("input")); });
   bindChips(w); bindChips(w, "#moodChips");
   $$("#effSeg button", w).forEach(b => b.onclick = () => { effort = b.dataset.e; $$("#effSeg button", w).forEach(x => x.classList.toggle("on", x === b)); });
   $("#rPhoto", w).onchange = e => { photoFile = e.target.files[0]; if (photoFile) $("#pp", w).firstChild.replaceWith(Object.assign(document.createElement("img"), { src: URL.createObjectURL(photoFile) })); };
@@ -569,7 +576,8 @@ function openRecipeEditor(existing, opts = {}) {
     if (!title) { toast("Give it a name 🙂"); return; }
     const rec = { ...r, id: r.id || "u_" + uid(), title, emoji: $("#rEmoji", w).value.trim() || "🍽️",
       moods: $$("#moodChips .chip.on", w).map(c => c.dataset.m), effort, time: $("#rTime", w).value.trim(), servings: $("#rServ", w).value.trim(), kcal: (k => k > 0 && k < 10000 ? k : null)(parseInt(($("#rKcal", w).value || "").replace(/[^\d]/g, ""), 10)), kcalEstimated: false,
-      ingredients: lines("#rIng"), steps: lines("#rSteps"), tip: $("#rTip", w).value.trim(), groups: chosenGroups(w), createdAt: r.createdAt || new Date().toISOString() };
+      ingredients: lines("#rIng"), linked: Object.fromEntries(Object.entries(edLinks).filter(([l]) => lines("#rIng").includes(l))), steps: lines("#rSteps"), tip: $("#rTip", w).value.trim(), groups: chosenGroups(w), createdAt: r.createdAt || new Date().toISOString() };
+    if (!rec.storeBought) delete rec.matchExtra;   // rule-check text from linked products is rebuilt on the fly
     delete rec.builtIn;
     if (rest) { rec.restaurant = ($("#rRest", w)?.value || "").trim() || "Restaurant"; rec.effort = "order"; rec.time = ""; rec.emoji = rec.emoji === "🍽️" ? "🚗" : rec.emoji; }
     if (photoFile) rec.photoId = await savePhoto(photoFile);

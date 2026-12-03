@@ -147,7 +147,7 @@ function openSnackFinder() {
       <input class="input" id="snkQ" placeholder="e.g. Vlasic dill pickles, Ritz, Goldfish" value="${esc(snackLast.q)}" autocomplete="off" enterkeyhint="search" style="flex:1">
       <button class="btn primary" style="flex:0 0 auto;padding:0 18px" type="submit">Search</button>
     </form>
-    <div class="small-print" style="margin:0 0 12px">Tip: you can also type the barcode number from the package.</div>
+    <div class="actions" style="margin:8px 0 12px"><button class="btn" id="snkScan" type="button">📷 Scan a barcode</button></div>
     <div id="snkOut"></div>
     ${mySnacksHTML()}
     <div class="small-print" style="text-align:center;margin-top:18px">Product info from <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener" style="color:var(--ink-3)">Open Food Facts</a>, a free database anyone can add to. Labels change, so always check the package too.</div>`, { full: true });
@@ -160,6 +160,7 @@ function openSnackFinder() {
     $$("[data-snk]", out).forEach(b => b.onclick = () => openSnack(rows[Number(b.dataset.snk)].s));
   };
   if (snackLast.items.length) show(snackLast.items);
+  $("#snkScan", w).onclick = () => scanToProduct(p => openSnack(snackFromProduct(p)), "Scan a snack");
   bindMySnacks(w);
   $("#snkForm", w).onsubmit = async e => {
     e.preventDefault();

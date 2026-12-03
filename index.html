@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#16110e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Gentle Plate">
+  <title>Gentle Plate</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main id="view" class="view"></main>
+
+  <nav class="tabbar" id="tabbar">
+    <button data-tab="feed" class="tab active"><span class="ti">🍽️</span><span>Feed</span></button>
+    <button data-tab="crave" class="tab"><span class="ti">✨</span><span>Cravings</span></button>
+    <button data-tab="add" class="tab tab-add" aria-label="Add"><span class="plus">＋</span></button>
+    <button data-tab="track" class="tab"><span class="ti">📈</span><span>Tracker</span></button>
+    <button data-tab="me" class="tab"><span class="ti">💛</span><span>Me</span></button>
+  </nav>
+
+  <div id="sheet-root"></div>
+  <div id="toast" class="toast"></div>
+
+  <script src="js/config.js"></script>
+  <script src="data/recipes.js"></script>
+  <script src="data/favorites.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/rules.js"></script>
+  <script src="js/mealdb.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

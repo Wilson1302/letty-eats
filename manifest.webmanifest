@@ -1,0 +1,16 @@
+{
+  "name": "Gentle Plate",
+  "short_name": "Gentle Plate",
+  "description": "Food that sounds good — a visual food and symptom tracker for people with Crohn's.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#16110e",
+  "theme_color": "#16110e",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

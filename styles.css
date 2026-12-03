@@ -397,3 +397,21 @@ details.tbl td, details.tbl th { padding: 6px 4px; border-bottom: 1px solid var(
 .rd-blurb { color: var(--ink-2); font-size: 14.5px; line-height: 1.45; margin: 10px 0 2px; }
 .rd-notes { margin: 8px 0 0; padding-left: 18px; color: var(--ink-2); font-size: 13.5px; line-height: 1.45; }
 .rd-notes li { margin-bottom: 4px; }
+
+/* 🔎 find */
+.find-bar { display: flex; align-items: center; gap: 10px; width: 100%; background: var(--surface); border-radius: 14px; padding: 12px 14px; margin: 0 0 12px; color: var(--ink-3); font-size: 15px; font-weight: 600; text-align: left; box-shadow: inset 0 0 0 1px var(--line); }
+.find-bar span:first-child { font-size: 17px; }
+.f-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.f-row.dim { opacity: .7; }
+.f-main { flex: 1; min-width: 0; display: flex; gap: 12px; align-items: center; text-align: left; background: var(--surface); border-radius: 14px; padding: 8px; }
+.f-img { position: relative; flex: 0 0 56px; height: 56px; border-radius: 10px; overflow: hidden; background: var(--surface-2); }
+.f-img .ph { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.f-img .ph.pkg { object-fit: contain; padding: 4px; background: #f4eee8; }
+.f-img .ph-fallback { font-size: 28px; }
+.f-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.f-txt b { font-size: 15px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.f-txt small { color: var(--ink-3); font-size: 12.5px; }
+.f-hide { font-size: 12px; color: var(--warn); font-weight: 700; }
+.f-add { flex: 0 0 auto; width: 48px; height: 48px; border-radius: 14px; background: var(--accent); color: #2a1406; font-size: 26px; font-weight: 800; }
+.f-alt { display: flex; flex-direction: column; gap: 8px; }
+.f-alt .btn { width: 100%; text-align: left; }

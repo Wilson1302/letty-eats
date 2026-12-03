@@ -166,6 +166,7 @@ function renderFeed() {
       <div><h1>${greeting()}${S.name ? ", " + esc(S.name) : ""}</h1><div class="sub">What sounds good?</div></div>
       ${flareChip()}
     </div>
+    ${findBarHTML()}
     ${mealCounterHTML()}
     ${todayGridHTML()}
     ${hydrationHTML()}
@@ -182,7 +183,7 @@ function renderFeed() {
           <button class="heart" data-fav="${esc(r.id)}">${S.favs.has(r.id) ? "❤️" : "🤍"}</button>
         </div>`).join("") || `<div class="empty"><span class="big">🥺</span>Nothing fits the current food rules.${S.flare ? "<br>Try turning Flare mode off, or add more flare-safe recipes." : ""}</div>`}
     </div>`;
-  bindFlare(); bindNudges($("#view")); bindFeedSeg(); bindBuildBits(); bindHydration(); bindTodayGrid();
+  bindFlare(); bindNudges($("#view")); bindFeedSeg(); bindBuildBits(); bindHydration(); bindTodayGrid(); bindFindBar();
   $$("[data-medn]").forEach(b => b.onclick = openMeds);
   $$(".card").forEach(c => {
     let last = 0, timer;
@@ -269,6 +270,7 @@ function renderCrave() {
   items.sort((a, b) => (b.j.loved - a.j.loved));
   $("#view").innerHTML = `
     <div class="top"><div><h1>Cravings</h1><div class="sub">Tap what sounds good — mix and match</div></div>${flareChip()}</div>
+    ${findBarHTML()}
     ${buildCardHTML()}
     ${snackCardHTML()}
     <div class="moods">${MOODS.map(m => `<button class="mood ${sel.has(m.id) ? "on" : ""}" data-mood="${m.id}" style="background:linear-gradient(150deg,${m.color},${m.color}55)"><span class="me">${m.emoji}</span>${m.label}</button>`).join("")}</div>
@@ -280,7 +282,7 @@ function renderCrave() {
     <div class="grid">${items.map(({ r }) => tileHTML(r)).join("")}</div>
     ${items.length ? "" : `<div class="empty"><span class="big">🤷‍♀️</span>No matches for that combo yet.</div>`}`;
   bindFlare(); bindBuildBits();
-  $("#snackCard").onclick = openSnackFinder;
+  $("#snackCard").onclick = openSnackFinder; bindFindBar();
   $$("[data-mood]").forEach(b => b.onclick = () => { const m = b.dataset.mood; sel.has(m) ? sel.delete(m) : sel.add(m); renderCrave(); });
   $$("#effortSeg button").forEach(b => b.onclick = () => { S.crave.effort = b.dataset.e; renderCrave(); });
   bindTiles();
@@ -408,7 +410,7 @@ function openAte(recipe, existing, opts = {}) {
   const per = recipe ? kcalPerServing(recipe) : null;
   let portion = m.portion || 1, kTouched = existing ? true : false;
   const PORTIONS = [[0.25, "A few bites"], [0.5, "Half"], [1, "One serving"], [1.5, "A bit more"], [2, "Seconds"]];
-  const kStart = existing ? (m.kcal || "") : per ? Math.round(per.kcal * portion) : "";
+  const kStart = existing ? (m.kcal || "") : per ? Math.round(per.kcal * portion) : (opts.kcal || "");
   const w = openSheet(`
     <h2>${existing ? "Edit meal" : recipe ? "Nice! 🎉 " + esc(recipe.title) : "I ate something"}</h2>
     ${recipe ? "" : `<div class="field"><label>What did you eat?</label><input class="input" id="mName" placeholder="e.g. grandma's chicken soup" value="${esc(m.name || "")}"></div>
@@ -592,7 +594,7 @@ function openRecipeEditor(existing, opts = {}) {
 /* ---------------- ADD MENU ---------------- */
 function openAddMenu() {
   const w = openSheet(`<h2>Add</h2><div class="addmenu">
-    <button data-a="ate"><span class="ae">🍽️</span><b>I ate something</b><small>Not in the app? Log it here</small></button>
+    <button data-a="ate"><span class="ae">🍽️</span><b>I ate something</b><small>Search your recipes, or log anything</small></button>
     <button data-a="checkin"><span class="ae">🫶</span><b>Daily check-in</b><small>Tummy, pain, energy</small></button>
     <button data-a="recipe"><span class="ae">👩‍🍳</span><b>New recipe</b><small>Save your own + a photo</small></button>
     <button data-a="lab"><span class="ae">🧪</span><b>Lab result</b><small>CRP, calprotectin…</small></button>
@@ -605,7 +607,7 @@ function openAddMenu() {
     <button data-a="weight"><span class="ae">⚖️</span><b>Weight</b><small>For your doctor's trend chart</small></button></div>`);
   $$("[data-a]", w).forEach(b => b.onclick = () => {
     w.close();
-    ({ ate: () => openAte(null), checkin: () => openCheckin(), recipe: () => openRecipeEditor(), lab: () => openLab(), import: () => openImport(), order: () => openRecipeEditor(null, { restaurant: true }), build: () => openBuilder(), med: () => openTookPicker(), snack: () => openSnackFinder(), drink: () => openAddDrink(), weight: () => openWeight() })[b.dataset.a]();
+    ({ ate: () => openFind({ log: true }), checkin: () => openCheckin(), recipe: () => openRecipeEditor(), lab: () => openLab(), import: () => openImport(), order: () => openRecipeEditor(null, { restaurant: true }), build: () => openBuilder(), med: () => openTookPicker(), snack: () => openSnackFinder(), drink: () => openAddDrink(), weight: () => openWeight() })[b.dataset.a]();
   });
 }
 

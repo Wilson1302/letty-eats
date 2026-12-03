@@ -139,8 +139,12 @@ function judge(recipe, rules, flareMode, notebook) {
       if (recipeMatches(recipe, name)) note(name, e);
     }
   }
+  // "(or chicken thighs)" is a swap she doesn't have to make — it shouldn't trigger hates/loves.
+  // Allergies, can't-eats and flare foods stay strict and still count it, to be safe.
+  const noAlts = { ...recipe, ingredients: (recipe.ingredients || []).map(l => String(l).replace(/\((or|optional|such as|e\.g\.)[^)]*\)/gi, " ").replace(/\bor (use )?[a-z ]+$/i, " ")) };
+  const soft = t => t === "hates";
   const check = (tier) => {
-    for (const term of rules[tier] || []) { const m = recipeMatches(recipe, term); if (m) return term; }
+    for (const term of rules[tier] || []) { const m = recipeMatches(soft(tier) ? noAlts : recipe, term); if (m) return term; }
     return null;
   };
   let hit, why = null;
@@ -155,7 +159,7 @@ function judge(recipe, rules, flareMode, notebook) {
     out.cautions.push(why + " (exception)");
   }
   for (const term of rules.small || []) if (recipeMatches(recipe, term)) out.cautions.push(term);
-  for (const term of rules.loves || []) if (recipeMatches(recipe, term)) { out.loved = true; break; }
+  for (const term of rules.loves || []) if (recipeMatches(noAlts, term)) { out.loved = true; break; }
   if (out.good.length) out.loved = true;
   return out;
 }

@@ -1,8 +1,8 @@
 /* Offline support. Bump VERSION whenever you change app files so phones pick up the update. */
-const VERSION = "food-app-v17";
+const VERSION = "food-app-v18";
 const SHELL = [
   "./", "index.html", "styles.css", "manifest.webmanifest",
-  "js/config.js", "js/db.js", "js/mealdb.js", "js/rules.js", "data/foods.js", "js/kcal.js", "js/charts.js", "js/app.js", "data/recipes.js", "data/favorites.js", "data/more-recipes.js", "data/classic-recipes.js", "data/openstove-recipes.js", "data/components.js", "js/notebook.js", "js/builder.js", "js/health.js", "js/report.js", "js/snacks.js", "js/scan.js", "vendor/zxing.min.js",
+  "js/config.js", "js/db.js", "js/mealdb.js", "js/rules.js", "data/foods.js", "js/kcal.js", "js/charts.js", "js/app.js", "data/recipes.js", "data/favorites.js", "data/more-recipes.js", "data/classic-recipes.js", "data/openstove-recipes.js", "data/components.js", "js/notebook.js", "js/builder.js", "js/health.js", "js/report.js", "js/snacks.js", "js/scan.js", "js/find.js", "vendor/zxing.min.js",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"
 ];
 

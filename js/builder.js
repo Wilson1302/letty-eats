@@ -103,19 +103,75 @@ function openBuilder() {
 }
 
 /* ---------- Small meals today (counts meals, never calories) ---------- */
+/* ---- Today's plates ----
+   No calorie goal: one plate per meal logged.
+   With a goal: each plate = goal ÷ meals a day, and calories fill them (600 of 2,000 ÷ 5 = 1.5 plates).
+   Meals logged without a calorie number count as one plate, so nothing she ate is ever "worth zero".
+   S.mealView: "both" | "plates" | "numbers". There's no "over" — going past the goal just stays full. */
+const todaysMeals = () => S.meals.filter(m => dayKey(m.at) === todayKey()).sort((a, b) => a.at.localeCompare(b.at));
+function platesToday() {
+  const ms = todaysMeals(), g = S.mealGoal || 5;
+  const withK = ms.filter(m => m.kcal > 0), kcal = withK.reduce((a, m) => a + m.kcal, 0), noK = ms.length - withK.length;
+  const plates = S.kcalGoal ? kcal / (S.kcalGoal / g) + noK : ms.length;
+  return { ms, g, kcal, noK, plates, hasK: withK.length > 0 };
+}
 function mealCounterHTML() {
   if (!S.mealGoal) return "";
-  const n = S.meals.filter(m => dayKey(m.at) === todayKey()).length;
-  const g = S.mealGoal;
-  const dots = Array.from({ length: Math.max(g, n) }, (_, i) => `<span class="mc-dot ${i < n ? "on" : ""}">${i < n ? "🍽️" : ""}</span>`).join("");
-  const msg = n === 0 ? "Small meals count — every bite helps" : n >= g ? "You hit your goal today 💛" : n === g - 1 ? "One more small meal to go" : `${g - n} more small meals today`;
-  return `<button class="meal-counter" id="mealCounter"><div class="mc-dots">${dots}</div><div class="mc-msg"><b>${n} of ${g}</b> · ${msg}</div></button>`;
+  const { ms, g, kcal, noK, plates, hasK } = platesToday(), view = S.mealView || "both";
+  const showPlates = view !== "numbers", showNums = view !== "plates";
+  const full = plates >= g - 0.01;
+  const dots = Array.from({ length: Math.max(g, Math.ceil(plates - 0.01)) }, (_, i) => {
+    const f = Math.max(0, Math.min(1, plates - i));
+    return `<span class="mc-dot ${f >= 1 ? "on" : f > 0 ? "part" : ""}" style="--f:${f}"><i>${f > 0 ? "🍽️" : ""}</i></span>`;
+  }).join("");
+  const pl = Math.round(plates * 10) / 10;
+  const plateTxt = S.kcalGoal ? `<b>${pl} of ${g} plates</b>` : `<b>${ms.length} of ${g}</b> meals`;
+  const numTxt = S.kcalGoal ? `<b>${fmtKcal(kcal)} of ${fmtKcal(S.kcalGoal)} cal</b>` : hasK ? `<b>≈ ${fmtKcal(kcal)} cal</b> today` : "";
+  const left = g - plates;
+  const msg = !ms.length ? "Small meals count — every bite helps" : full ? "You hit your goal today 💛" : left <= 1 ? "Almost there — one more small plate" : S.kcalGoal ? "Every bite fills a plate" : `${Math.ceil(left)} more small meals today`;
+  const bar = !showPlates && S.kcalGoal ? `<div class="dc-bar" style="margin:2px 0 4px"><span style="width:${Math.min(100, kcal / S.kcalGoal * 100)}%;background:var(--accent)"></span></div>` : "";
+  const parts = [showPlates ? plateTxt : "", showNums ? numTxt : ""].filter(Boolean).join(" · ");
+  return `<button class="meal-counter" id="mealCounter">${showPlates ? `<div class="mc-dots">${dots}</div>` : bar}
+    <div class="mc-msg">${parts ? parts + " · " : ""}${msg}</div>
+    ${showNums && S.kcalGoal && noK ? `<div class="mc-note">${noK} meal${noK === 1 ? "" : "s"} without a calorie number counted as a full plate</div>` : ""}</button>`;
 }
 function openMealGoal() {
-  const w = openSheet(`<h2>Small meals goal</h2>
-    <div class="small-print" style="margin:-8px 0 14px">How many small meals a day are you aiming for? This only counts meals — never calories or weight.</div>
-    <div class="chips">${[3, 4, 5, 6, 7, 8].map(n => `<button class="chip ${S.mealGoal === n ? "on" : ""}" data-g2="${n}">${n} a day</button>`).join("")}<button class="chip ${!S.mealGoal ? "on" : ""}" data-g2="0">Hide counter</button></div>`);
-  $$("[data-g2]", w).forEach(b => b.onclick = async () => { S.mealGoal = +b.dataset.g2; await DB.setKV("mealGoal", S.mealGoal); w.close(); render(); });
+  let view = S.mealView || "both", goal = S.mealGoal;
+  const w = openSheet(`<h2>Today's plates</h2>
+    <div class="lbl">Small meals a day</div>
+    <div class="chips" style="margin-bottom:16px">${[3, 4, 5, 6, 7, 8].map(n => `<button class="chip ${goal === n ? "on" : ""}" data-g2="${n}">${n}</button>`).join("")}</div>
+    <div class="field"><label>Daily calorie goal <span style="font-weight:600;color:var(--ink-3)">(optional)</span></label>
+      <input class="input" id="kGoal" inputmode="numeric" value="${S.kcalGoal || ""}" placeholder="Leave blank to just count meals"></div>
+    <div class="small-print" style="margin-top:-6px">If your doctor or dietitian gave you a number, put it here. Each plate becomes goal ÷ meals a day, and the calories you log fill them up.</div>
+    <div class="lbl" style="margin-top:14px">Show</div>
+    <div class="seg" id="mvSeg">${[["plates", "🍽️ Plates"], ["numbers", "🔢 Calories"], ["both", "Both"]].map(([k, t]) => `<button data-mv="${k}" class="${view === k ? "on" : ""}">${t}</button>`).join("")}</div>
+    <div class="small-print" style="margin-top:-8px">"Plates" hides calorie numbers everywhere in the app (they're still counted in the background).</div>
+    <div class="actions"><button class="btn ghost" id="mgHide">Hide counter</button><button class="btn primary" id="mgOk">Done</button></div>`);
+  $$("[data-g2]", w).forEach(b => b.onclick = () => { goal = +b.dataset.g2; $$("[data-g2]", w).forEach(x => x.classList.toggle("on", x === b)); });
+  $$("[data-mv]", w).forEach(b => b.onclick = () => { view = b.dataset.mv; $$("[data-mv]", w).forEach(x => x.classList.toggle("on", x === b)); });
+  $("#mgHide", w).onclick = async () => { S.mealGoal = 0; await DB.setKV("mealGoal", 0); w.close(); render(); toast("Counter hidden — turn it back on in Me"); };
+  $("#mgOk", w).onclick = async () => {
+    const k = parseInt($("#kGoal", w).value.replace(/[^\d]/g, ""), 10);
+    S.kcalGoal = k >= 300 && k <= 10000 ? k : null;
+    S.mealGoal = goal || 5; S.mealView = view;
+    await DB.setKV("mealGoal", S.mealGoal); await DB.setKV("kcalGoal", S.kcalGoal); await DB.setKV("mealView", view);
+    w.close(); render();
+  };
+}
+const showKcal = () => (S.mealView || "both") !== "plates";
+
+/* Today's meals, as a small photo grid under the plates */
+function todayGridHTML() {
+  const ms = todaysMeals(); if (!ms.length) return "";
+  return `<div class="today-head">Today</div><div class="today-grid">${ms.map(m => {
+    const r = m.recipeId ? findRecipe(m.recipeId) : null;
+    const img = m.photoId && S.photoURL[m.photoId] ? `<img class="ph" src="${S.photoURL[m.photoId]}" alt="">` : r ? media(r) : `<div class="ph-fallback" style="background:linear-gradient(150deg,hsl(28 60% 40%),hsl(45 45% 18%))">🍽️</div>`;
+    const t = new Date(m.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    return `<button class="today-tile" data-today="${m.id}">${img}<div class="shade"></div><div class="tt"><b>${esc(m.name)}</b><small>${t}${showKcal() && m.kcal ? ` · ${fmtKcal(m.kcal)} cal` : ""}${m.sit ? " · " + SIT[m.sit].e : ""}</small></div></button>`;
+  }).join("")}</div>`;
+}
+function bindTodayGrid() {
+  $$("[data-today]").forEach(b => b.onclick = () => { const m = S.meals.find(x => x.id === b.dataset.today); if (m) openAte(m.recipeId ? findRecipe(m.recipeId) : null, m); });
 }
 function buildCardHTML() {
   return `<button class="build-card" id="buildCard"><span class="bc-e">🎲</span><span><b>Can't think of anything?</b><small>Build me a meal from foods that fit me</small></span><span class="go">›</span></button>`;

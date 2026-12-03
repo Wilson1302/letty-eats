@@ -118,13 +118,25 @@ function judge(recipe, rules, flareMode, notebook) {
   // Personal ingredient notebook: ❌ bad hides, ❓ not sure warns, ✅ good boosts.
   let nbBad = null;
   if (notebook) {
-    const canon = ingredientsOf(recipe.ingredients || []);
+    const states = ingredientStates(recipe);          // canon name -> Set("cooked" | "raw" | "")
+    const seen = new Set();
+    const note = (label, e) => {
+      if (seen.has(label)) return; seen.add(label);
+      if (e.status === "bad" && !nbBad) nbBad = label;
+      else if (e.status === "unsure") out.unsure.push(label);
+      else if (e.status === "good") out.good.push(label);
+    };
+    // 1) ingredients we can see in the recipe: a cooked/raw rating beats an "either way" one
+    for (const [base, sts] of states) {
+      for (const st of sts) {
+        const e = (st && notebook[base + "|" + st]) || notebook[base];
+        if (e && e.status) note(ingLabel(st && notebook[base + "|" + st] ? base + "|" + st : base), e);
+      }
+    }
+    // 2) "either way" ratings that only match by synonym (e.g. "dairy")
     for (const [name, e] of Object.entries(notebook)) {
-      if (!e || !e.status) continue;
-      if (!(canon.has(name) || recipeMatches(recipe, name))) continue;
-      if (e.status === "bad" && !nbBad) nbBad = name;
-      else if (e.status === "unsure") out.unsure.push(name);
-      else if (e.status === "good") out.good.push(name);
+      if (!e || !e.status || name.includes("|") || states.has(name)) continue;
+      if (recipeMatches(recipe, name)) note(name, e);
     }
   }
   const check = (tier) => {
@@ -354,6 +366,49 @@ function ingredientsOf(lines) {
   });
   return out;
 }
+
+/* ---------- Cooked vs. raw ----------
+   Ratings can be for one form ("carrots|cooked") or either way ("carrots").
+   We work out the form from the ingredient line first, then from the recipe itself. */
+const ING_FORMS = { cooked: "cooked", raw: "raw" };
+const ingLabel = key => { const [b, st] = String(key).split("|"); return st ? `${b} (${st})` : b; };
+const COOKED_WORDS = /\b(cooked|steamed|roasted|boiled|baked|sauteed|sautéed|grilled|braised|stewed|canned|mashed|pureed|puréed|fried|caramelized|simmered|blanched|poached|frozen|stewed|jarred|dried|toasted|rotisserie|leftover)\b/;
+const RAW_WORDS = /\b(raw|uncooked)\b/;
+const COOK_STEPS = /\b(bake|baking|boil|simmer|roast|saut[eé]|fry|frying|steam|microwave|cook|broil|grill|stew|braise|poach|heat|skillet|oven|toast|slow cooker|crockpot|instant pot)\b/;
+const NO_COOK = /\b(salad|slaw|smoothie|parfait|dip|crudit|snack box|snack plate|overnight)\b/;
+function recipeForm(recipe) {
+  if (recipe.storeBought || recipe.restaurant) return "";
+  const steps = (recipe.steps || []).join(" ").toLowerCase(), title = (recipe.title || "").toLowerCase();
+  if (NO_COOK.test(title) && !COOK_STEPS.test(steps)) return "raw";
+  if ((recipe.groups || []).includes("raw-veg") && !COOK_STEPS.test(steps)) return "raw";
+  if (COOK_STEPS.test(steps) || /soup|stew|bake|roast|casserole|pie|pudding|custard|broth|chowder|mash|fries|toast|pancake|muffin|bread|cake/.test(title)) return "cooked";
+  return "";
+}
+/* Look at the steps that mention this ingredient: cooked in one of them → cooked; only tossed/topped → raw. */
+function stepForm(recipe, canon, line) {
+  const steps = (recipe.steps || []).map(x => String(x).toLowerCase()); if (!steps.length) return "";
+  const words = [canon, canon.replace(/(es|s)$/, ""), String(line).toLowerCase().replace(/\([^)]*\)/g, "").split(",")[0].replace(/[^a-z ]/g, " ").trim().split(/\s+/).pop()].filter(w => w && w.length > 2);
+  const has = t => words.some(w => new RegExp("\\b" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).test(t));
+  const cooks = t => COOK_STEPS.test(t) || /until (tender|soft|golden|wilted)|\bwilt|\d+\s*(–|-|to)?\s*\d*\s*minutes/.test(t);
+  let last = -1, cooked = false;
+  steps.forEach((st, i) => { if (has(st)) { last = i; if (cooks(st)) cooked = true; } });
+  if (last < 0) return "";
+  if (cooked || steps.slice(last + 1).some(cooks)) return "cooked";
+  return "raw";
+}
+function ingredientStates(recipe) {
+  const out = new Map(), base = recipeForm(recipe);
+  const salady = NO_COOK.test((recipe.title || "").toLowerCase());
+  for (const line of recipe.ingredients || []) {
+    const c = canonIngredient(line); if (!c) continue;
+    const l = String(line).toLowerCase();
+    let st = COOKED_WORDS.test(l) ? "cooked" : RAW_WORDS.test(l) ? "raw" : stepForm(recipe, c, line) || ((salady && /shredded|grated|julienned|spiraliz|ribbons|matchstick/.test(l)) ? "raw" : base);
+    if (!out.has(c)) out.set(c, new Set());
+    out.get(c).add(st);
+  }
+  return out;
+}
+const formOf = (recipe, line) => { const c = canonIngredient(line); if (!c) return ""; const s = ingredientStates({ ...recipe, ingredients: [line] }).get(c); return s ? [...s][0] : ""; };
 
 /*
   Labs vs. food.

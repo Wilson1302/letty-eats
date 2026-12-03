@@ -2,7 +2,7 @@
 
 function openReportPicker() {
   const w = openSheet(`<h2>🩺 Doctor report</h2>
-    <div class="small-print" style="margin:-8px 0 14px">A summary of your check-ins, labs, meds, water and food patterns, to print or save as a PDF for appointments.</div>
+    <div class="small-print" style="margin:-8px 0 14px">A summary of your check-ins, labs, meds, drinks, weight and food patterns, to print or save as a PDF for appointments.</div>
     <div class="lbl">Cover the last…</div>
     <div class="chips">${[[30, "30 days"], [90, "3 months"], [180, "6 months"], [365, "1 year"]].map(([d, t]) => `<button class="chip ${d === 90 ? "on" : ""}" data-rd="${d}">${t}</button>`).join("")}</div>
     <div class="actions"><button class="btn primary" id="rGo">Make report</button></div>`);
@@ -22,7 +22,12 @@ function openReport(n) {
   const cis = S.checkins.filter(c => inR(c.date)).sort((a, b) => a.date.localeCompare(b.date));
   const meals = S.meals.filter(m => inR(dayKey(m.at)));
   const rated = meals.filter(m => m.sit);
-  const hydDays = days.filter(d => S.hyd[d] && (S.hyd[d].w || S.hyd[d].e));
+  const hydDays = days.filter(d => hydDay(d).oz > 0);
+  const orsDays = hydDays.filter(d => hydDay(d).ors > 0);
+  const kByDay = {}; meals.forEach(m => { if (m.kcal) kByDay[dayKey(m.at)] = (kByDay[dayKey(m.at)] || 0) + m.kcal; });
+  const kDays = Object.keys(kByDay);
+  const wts = weightPoints().filter(p => inR(p.x));
+  const wAll = weightPoints();
   const ins = computeInsights(S.meals, S.checkins, n);
   const better = ins.groups.filter(g => g.diff > 0.2).slice(0, 4), worse = ins.groups.filter(g => g.diff < -0.2).slice(-4).reverse();
   const tests = [...new Set(S.labs.map(l => l.test))];
@@ -49,7 +54,9 @@ function openReport(n) {
       <div><b>${rough}</b><span>Rough days (of ${cis.length} logged)</span></div>
       <div><b>${f1(meals.length / n)}</b><span>Meals logged / day</span></div>
       <div><b>${bath.length ? f1(avg(bath)) : "—"}</b><span>Bathroom trips / day</span></div>
-      <div><b>${hydDays.length ? f1(avg(hydDays.map(d => S.hyd[d].w || 0))) : "—"}</b><span>Cups of water / day</span></div>
+      <div><b>${hydDays.length ? Math.round(avg(hydDays.map(d => hydDay(d).oz))) + " oz" : "—"}</b><span>Fluids / day (${hydDays.length} day${hydDays.length === 1 ? "" : "s"} logged)${orsDays.length ? ` · rehydration drinks on ${orsDays.length} day${orsDays.length === 1 ? "" : "s"}` : ""}</span></div>
+      ${kDays.length ? `<div><b>${fmtKcal(avg(kDays.map(d => kByDay[d])))}</b><span>Calories / day (≈, ${kDays.length} day${kDays.length === 1 ? "" : "s"} logged)</span></div>` : ""}
+      ${wts.length ? `<div><b>${wts[wts.length - 1].y} ${wtUnit()}</b><span>Latest weight${wts.length > 1 ? ` (${(wts[wts.length - 1].y - wts[0].y >= 0 ? "+" : "") + f1(wts[wts.length - 1].y - wts[0].y)} since ${fd(wts[0].x)})` : ""}</span></div>` : ""}
     </div>
 
     <h2>How I've felt</h2>
@@ -57,6 +64,9 @@ function openReport(n) {
     <div id="rpFeel"></div>
     <div class="rp-cap">Pain (0–10)</div>
     <div id="rpPain"></div>
+    ${bath.length ? `<div class="rp-cap">Bathroom trips per day</div><div id="rpBath"></div>` : ""}
+    ${wAll.length > 1 ? `<h2>Weight</h2><div class="rp-cap">All weigh-ins (${wtUnit()})</div><div id="rpWt"></div>
+      <table class="rp-table"><tr><th>Date</th>${wAll.slice(-8).map(p => `<td>${fd(p.x)} '${p.x.slice(2, 4)}</td>`).join("")}</tr><tr><th>${wtUnit()}</th>${wAll.slice(-8).map(p => `<td><b>${p.y}</b></td>`).join("")}</tr></table>` : ""}
 
     ${tests.length ? `<h2>Lab results</h2>
       ${tests.map((t, i) => { const ls = S.labs.filter(l => l.test === t).sort((a, b) => a.date.localeCompare(b.date)); return `
@@ -84,9 +94,9 @@ function openReport(n) {
         ${R.nogo?.length ? `<p><b>Can't eat:</b> ${R.nogo.map(esc).join(", ")}</p>` : ""}
         ${R.flare?.length ? `<p><b>Avoid in flares:</b> ${R.flare.map(esc).join(", ")}</p>` : ""}
         ${R.small?.length ? `<p><b>Small amounts OK:</b> ${R.small.map(esc).join(", ")}</p>` : ""}</div>
-      <div>${ingBad.length ? `<p><b>❌ Don't sit well:</b> ${ingBad.map(([x, e]) => esc(x) + (e.note ? ` <span>(${esc(e.note)})</span>` : "")).join(", ")}</p>` : ""}
-        ${ingUnsure.length ? `<p><b>❓ Watching:</b> ${ingUnsure.map(([x, e]) => esc(x) + (e.note ? ` <span>(${esc(e.note)})</span>` : "")).join(", ")}</p>` : ""}
-        ${ingGood.length ? `<p><b>✅ Sit well:</b> ${ingGood.map(([x]) => esc(x)).join(", ")}</p>` : ""}</div>
+      <div>${ingBad.length ? `<p><b>❌ Don't sit well:</b> ${ingBad.map(([x, e]) => esc(ingLabel(x)) + (e.note ? ` <span>(${esc(e.note)})</span>` : "")).join(", ")}</p>` : ""}
+        ${ingUnsure.length ? `<p><b>❓ Watching:</b> ${ingUnsure.map(([x, e]) => esc(ingLabel(x)) + (e.note ? ` <span>(${esc(e.note)})</span>` : "")).join(", ")}</p>` : ""}
+        ${ingGood.length ? `<p><b>✅ Sit well:</b> ${ingGood.map(([x]) => esc(ingLabel(x))).join(", ")}</p>` : ""}</div>
     </div>
 
     ${notes.length ? `<h2>Recent notes</h2><ul class="rp-notes">${notes.map(c => `<li><b>${fd(c.date)}</b> — ${FEEL[c.feel].t.toLowerCase()}, pain ${c.pain}/10: ${esc(c.note)}</li>`).join("")}</ul>` : ""}
@@ -98,6 +108,8 @@ function openReport(n) {
   w.querySelector(".sheet").classList.add("report-sheet");
   Charts.line($("#rpFeel", w), { points: cis.map(c => ({ x: c.date, y: c.feel })), days, yMin: 1, yMax: 5, yTicks: [1, 3, 5], color: "#d9692b", height: 150, markers: medMarkers(), empty: "No check-ins in this period" });
   Charts.line($("#rpPain", w), { points: cis.map(c => ({ x: c.date, y: c.pain })), days, yMin: 0, yMax: 10, yTicks: [0, 5, 10], color: "#c43c4c", height: 120, empty: "No check-ins in this period" });
+  if ($("#rpBath", w)) Charts.line($("#rpBath", w), { points: cis.filter(c => c.bathroom != null).map(c => ({ x: c.date, y: c.bathroom })), days, yMin: 0, yMax: Math.max(6, ...bath), color: "#7a4fa8", height: 110 });
+  if ($("#rpWt", w)) Charts.line($("#rpWt", w), { points: wAll, connectGaps: true, color: "#2f8a68", height: 120, yMin: Math.floor(Math.min(...wAll.map(p => p.y)) - 3), yMax: Math.ceil(Math.max(...wAll.map(p => p.y)) + 3) });
   tests.forEach((t, i) => {
     const ls = S.labs.filter(l => l.test === t).sort((a, b) => a.date.localeCompare(b.date));
     Charts.line($("#rpLab" + i, w), { points: ls.map(l => ({ x: l.date, y: l.value })), connectGaps: true, color: "#b07800", height: 130, markers: medMarkers() });

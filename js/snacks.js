@@ -3,7 +3,7 @@
    Product photos: Creative Commons Attribution-ShareAlike.
    Search only runs when you tap Search (their limit is ~10 searches a minute), and results are cached on the phone. */
 const OFF = (() => {
-  const FIELDS = "code,product_name,product_name_en,brands,quantity,image_front_small_url,image_front_url,ingredients_text_en,ingredients_text,allergens_tags,traces_tags,categories_tags,nutriments,nova_group";
+  const FIELDS = "code,product_name,product_name_en,brands,quantity,image_front_small_url,image_front_url,ingredients_text_en,ingredients_text,allergens_tags,traces_tags,categories_tags,nutriments,nova_group,serving_size,serving_quantity";
   const TTL = 7 * 864e5;
   let cache = null;
   async function loadCache() { if (!cache) cache = await DB.getKV("snackCache", {}); return cache; }
@@ -96,10 +96,17 @@ function snackFromProduct(p) {
   groups.delete("raw-veg"); groups.delete("cooked-veg"); // a pickle or a veggie straw isn't a salad
   groups = [...groups];
   const hasLabel = ingredients.length > 0;
+  const nm2 = p.nutriments || {};
+  let kcal = Number(nm2["energy-kcal_serving"]), servingLabel = p.serving_size || "";
+  if (!(kcal > 0) && Number(nm2["energy-kcal_100g"]) > 0) {
+    const q = Number(p.serving_quantity);
+    if (q > 0) kcal = nm2["energy-kcal_100g"] * q / 100;
+    else { kcal = Number(nm2["energy-kcal_100g"]); servingLabel = "100 g"; }
+  }
   const r = {
     id: "off-" + (p.code || name.toLowerCase().replace(/[^a-z0-9]+/g, "-")),
     title: name, brand, quantity: p.quantity || "", barcode: p.code || "",
-    storeBought: true, snack: true, effort: "quick", time: "", emoji: "🛒", hue: 30,
+    storeBought: true, snack: true, kcal: kcal > 0 ? Math.round(kcal) : null, kcalEstimated: false, servingLabel: kcal > 0 ? servingLabel : "", effort: "quick", time: "", emoji: "🛒", hue: 30,
     image: p.image_front_url || p.image_front_small_url || "", thumb: p.image_front_small_url || p.image_front_url || "",
     ingredients: hasLabel ? ingredients : [],
     // allergen tags are added to the hidden match text so the rules catch them even when the label text is missing or worded oddly
@@ -173,7 +180,7 @@ function snackRowHTML(s, j, i) {
   const v = VERDICT[j.verdict];
   return `<button class="snk-row" data-snk="${i}">
     <span class="snk-img">${s.thumb ? `<img src="${esc(s.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}🛒</span>
-    <span class="snk-txt"><b>${esc(s.title)}</b><small>${esc([s.brand, s.quantity].filter(Boolean).join(" · "))}</small>
+    <span class="snk-txt"><b>${esc(s.title)}</b><small>${esc([s.brand, s.quantity, showKcal() && s.kcal ? `${s.kcal} cal per ${s.servingLabel || "serving"}` : ""].filter(Boolean).join(" · "))}</small>
       <span class="snk-v" style="color:${v.c}">${v.e} ${v.t}${j.blocked ? " — " + esc(j.reason) : ""}${j.loved ? ' <span style="color:var(--ink)">· 💛 you love these</span>' : ""}</span></span>
   </button>`;
 }
@@ -213,7 +220,7 @@ function openSnack(s) {
     <div class="hero">${media(s)}</div>
     <div class="rd">
       <h1>${esc(s.title)}<span class="sample-tag">STORE-BOUGHT</span></h1>
-      <div class="facts">${s.brand ? `<span>🏷 ${esc(s.brand)}</span>` : ""}${s.quantity ? `<span>📦 ${esc(s.quantity)}</span>` : ""}</div>
+      <div class="facts">${s.brand ? `<span>🏷 ${esc(s.brand)}</span>` : ""}${s.quantity ? `<span>📦 ${esc(s.quantity)}</span>` : ""}${showKcal() && s.kcal ? `<span>🔥 ${s.kcal} cal per ${esc(s.servingLabel || "serving")}</span>` : ""}</div>
       ${snackVerdictHTML(s, j)}
       <div class="actions">
         <button class="btn" id="snkSave">💛 Save to my snacks</button>

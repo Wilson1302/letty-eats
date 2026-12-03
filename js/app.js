@@ -13,7 +13,8 @@ const S = {
   trackRange: 30,
   ing: {},                // personal ingredient notebook: name -> { status: good|ok|bad|unsure, note, at }
   mealGoal: 5,
-  hyd: {}, hydGoal: { w: 8, e: 2, on: true },
+  hyd: {}, hydGoal: { oz: 74, ors: 0, on: true },
+  kcalGoal: null, mealView: "both", weights: [], weightUnit: "lb",
   meds: [], medlogs: []
 };
 
@@ -31,8 +32,10 @@ const LAB_TESTS = [
 
 /* ---------------- boot ---------------- */
 async function init() {
+  const [kcalGoal, mealView, weights, weightUnit] = await Promise.all([DB.getKV("kcalGoal", null), DB.getKV("mealView", "both"), DB.getKV("weights", []), DB.getKV("weightUnit", "lb")]);
+  Object.assign(S, { kcalGoal, mealView, weights, weightUnit });
   const [hyd, hydGoal, meds, medlogs, ing, mealGoal, rules, flare, favs, name, overrides, recipes, meals, checkins, labs, photos] = await Promise.all([
-    DB.getKV("hydration", {}), DB.getKV("hydGoal", { w: 8, e: 2, on: true }), DB.all("meds"), DB.all("medlogs"),
+    DB.getKV("hydration", {}), DB.getKV("hydGoal", { oz: 74, ors: 0, on: true }), DB.all("meds"), DB.all("medlogs"),
     DB.getKV("ingredients", {}), DB.getKV("mealGoal", 5),
     DB.getKV("rules", S.rules), DB.getKV("flare", false), DB.getKV("favs", []), DB.getKV("name", ""), DB.getKV("photoOverrides", {}),
     DB.all("recipes"), DB.all("meals"), DB.all("checkins"), DB.all("labs"), DB.all("photos")
@@ -88,8 +91,8 @@ function media(r) {
 }
 
 /* seeded shuffle so the feed feels fresh each day but doesn't jump around while scrolling */
-function dailyShuffle(arr) {
-  let seed = Number(todayKey().replace(/-/g, ""));
+function dailyShuffle(arr) { return seededShuffle(arr, Number(todayKey().replace(/-/g, ""))); }
+function seededShuffle(arr, seed) {
   const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   const a = arr.slice();
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
@@ -164,6 +167,7 @@ function renderFeed() {
       ${flareChip()}
     </div>
     ${mealCounterHTML()}
+    ${todayGridHTML()}
     ${hydrationHTML()}
     ${medNudgeHTML()}
     ${nudgesHTML()}
@@ -178,7 +182,7 @@ function renderFeed() {
           <button class="heart" data-fav="${esc(r.id)}">${S.favs.has(r.id) ? "❤️" : "🤍"}</button>
         </div>`).join("") || `<div class="empty"><span class="big">🥺</span>Nothing fits the current food rules.${S.flare ? "<br>Try turning Flare mode off, or add more flare-safe recipes." : ""}</div>`}
     </div>`;
-  bindFlare(); bindNudges($("#view")); bindFeedSeg(); bindBuildBits(); bindHydration();
+  bindFlare(); bindNudges($("#view")); bindFeedSeg(); bindBuildBits(); bindHydration(); bindTodayGrid();
   $$("[data-medn]").forEach(b => b.onclick = openMeds);
   $$(".card").forEach(c => {
     let last = 0, timer;
@@ -209,14 +213,15 @@ async function renderDiscover() {
   const cats = ["All", ...[...new Set(fits.map(x => x.r.category).filter(Boolean))].sort()];
   const q = S.disc.q.trim().toLowerCase();
   let shown = fits.filter(x => (S.disc.cat === "All" || x.r.category === S.disc.cat) && (!q || (x.r.title + " " + x.r.ingredients.join(" ") + " " + x.r.area).toLowerCase().includes(q)));
-  shown.sort((a, b) => (b.j.loved - a.j.loved) || a.r.title.localeCompare(b.r.title));
+  if (S.disc.seed == null) S.disc.seed = Number(todayKey().replace(/-/g, ""));
+  shown = seededShuffle(shown, S.disc.seed).sort((a, b) => b.j.loved - a.j.loved);
   const total = shown.length;
   const LIMIT = 60; const more = shown.length > LIMIT && !S.disc.all;
   if (more) shown = shown.slice(0, LIMIT);
   v.innerHTML = head + `
     <input class="input" id="dq" placeholder="🔎 Search (chicken, soup, rice…)" value="${esc(S.disc.q)}" style="margin-bottom:12px">
     <div class="chips" style="flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px;margin-bottom:10px">${cats.map(c => `<button class="chip ${S.disc.cat === c ? "on" : ""}" data-cat="${esc(c)}" style="white-space:nowrap">${esc(c)}</button>`).join("")}</div>
-    <div class="small-print" style="margin:0 0 12px">${total} of ${all.length} recipes fit your rules</div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px"><div class="small-print" style="margin:0">${total} of ${all.length} recipes fit your rules</div><button class="btn small" id="dShuffle">🔀 Shuffle</button></div>
     <div class="grid">${shown.map(({ r }) => tileHTML(r)).join("")}</div>
     ${more ? `<div class="actions"><button class="btn ghost" id="dmore">Show all ${total}</button></div>` : ""}
     ${total ? "" : `<div class="empty"><span class="big">🤷‍♀️</span>Nothing matches that.</div>`}
@@ -226,6 +231,7 @@ async function renderDiscover() {
   const dq = $("#dq"); let t;
   dq.oninput = () => { clearTimeout(t); t = setTimeout(() => { S.disc.q = dq.value; S.disc.all = false; renderDiscover(); const n = $("#dq"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 350); };
   const dm = $("#dmore"); if (dm) dm.onclick = () => { S.disc.all = true; renderDiscover(); };
+  $("#dShuffle").onclick = () => { S.disc.seed = Math.floor(Math.random() * 1e9); S.disc.all = false; renderDiscover(); window.scrollTo(0, 0); };
 }
 
 async function saveToMine(r) {
@@ -306,8 +312,8 @@ function openRecipe(id) {
   const hitWords = j.cautions;
   const ingHTML = (r.ingredients || []).map(i => {
     const hit = hitWords.some(t => recipeMatches({ title: "", ingredients: [i], groups: [] }, t));
-    const c = canonIngredient(i), st = c && S.ing[c] ? S.ing[c].status : null;
-    return `<li class="${hit ? "hit" : ""} ${c ? "rateable" : ""}" ${c ? `data-rate="${esc(c)}"` : ""}>${st ? `<span class="ing-dot">${ING_STATUS[st].e}</span>` : hit ? "⚠️ " : ""}${esc(i)}${c ? `<span class="ing-tap">${st ? "" : "rate"}</span>` : ""}</li>`;
+    const c = canonIngredient(i), fm = c ? formOf(r, i) : "", e = c ? ((fm && S.ing[c + "|" + fm]) || S.ing[c]) : null, st = e ? e.status : null;
+    return `<li class="${hit ? "hit" : ""} ${c ? "rateable" : ""}" ${c ? `data-rate="${esc(c)}" data-form="${fm}"` : ""}>${st ? `<span class="ing-dot">${ING_STATUS[st].e}</span>` : hit ? "⚠️ " : ""}${esc(i)}${c ? `<span class="ing-tap">${st ? "" : "rate"}</span>` : ""}</li>`;
   }).join("");
   const statsLine = st.count
     ? `<div class="stats-line">Made <b>${st.count}×</b>${st.avg ? ` · <b>${st.avg.toFixed(1)}★</b> avg` : ""}${st.satTotal ? ` · sat well <b>${st.satFine}/${st.satTotal}</b> times` : ""}</div>` : "";
@@ -316,7 +322,7 @@ function openRecipe(id) {
     <div class="hero">${media(r)}<div class="shade"></div></div>
     <div class="rd">
       <h1>${esc(r.title)}${r.draft ? '<span class="sample-tag">DRAFT</span>' : ""}${r.builtIn ? "" : r.fromMealDB ? '<span class="sample-tag">THEMEALDB</span>' : r.storeBought ? '<span class="sample-tag">STORE-BOUGHT</span>' : r.restaurant ? '<span class="sample-tag">MY ORDER</span>' : '<span class="sample-tag">MY RECIPE</span>'}</h1>
-      <div class="facts">${r.storeBought ? `${r.brand ? `<span>🏷 ${esc(r.brand)}</span>` : ""}${r.quantity ? `<span>📦 ${esc(r.quantity)}</span>` : ""}` : `<span>${r.restaurant ? "🚗 " + esc(r.restaurant) : EFFORT[r.effort] || ""}</span>${r.time && !r.restaurant ? `<span>⏱ ${esc(r.time)}</span>` : ""}${r.servings ? `<span>🍽 serves ${esc(r.servings)}</span>` : ""}`}</div>
+      <div class="facts">${r.storeBought ? `${r.brand ? `<span>🏷 ${esc(r.brand)}</span>` : ""}${r.quantity ? `<span>📦 ${esc(r.quantity)}</span>` : ""}` : `<span>${r.restaurant ? "🚗 " + esc(r.restaurant) : EFFORT[r.effort] || ""}</span>${r.time && !r.restaurant ? `<span>⏱ ${esc(r.time)}</span>` : ""}${r.servings ? `<span>🍽 serves ${esc(r.servings)}</span>` : ""}`}${(() => { const k = showKcal() && kcalPerServing(r); return k ? `<span>🔥 ${k.estimated ? "≈ " : ""}${fmtKcal(k.kcal)} cal${r.servingLabel ? " per " + esc(r.servingLabel) : " / serving"}</span>` : ""; })()}</div>
       <div class="pills">${(r.moods || []).map(m => { const mo = MOODS.find(x => x.id === m); return mo ? `<span class="pill">${mo.emoji} ${mo.label}</span>` : ""; }).join("")}${cautionPills(j)}</div>
       ${r.storeBought ? snackVerdictHTML(r, j) : ""}
       ${statsLine}
@@ -328,6 +334,7 @@ function openRecipe(id) {
       ${(r.steps || []).length ? `<div class="sec">${r.restaurant ? "Ordering tips" : "Steps"}</div><ol class="steps">${r.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}
       ${r.tip ? `<div class="tipbox">💡 ${esc(r.tip)}</div>` : ""}
       ${r.storage ? `<div class="small-print">🧊 <b>Storing leftovers:</b> ${esc(r.storage)}</div>` : ""}
+      ${showKcal() && kcalPerServing(r)?.estimated ? `<div class="small-print">🔥 Calories are a rough estimate from the ingredient list${kcalPerServing(r).rough ? " (some ingredients weren't recognized, so it may be low)" : ""}.${r.builtIn ? "" : " Set an exact number with ✏️ Edit."}</div>` : ""}
       ${r.draft ? `<div class="small-print">📝 Draft recipe — not kitchen-tested yet. If you make it, rate it so the good ones rise to the top.</div>` : ""}
       ${notes ? `<div class="sec">My notes</div>${notes}` : ""}
       ${r.source || r.youtube ? `<div class="sec">Original</div><div class="actions" style="margin-top:0">${r.source ? `<a class="btn ghost" href="${esc(r.source)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">🔗 ${r.storeBought ? "Open Food Facts page" : "Recipe page"}</a>` : ""}${r.youtube ? `<a class="btn ghost" href="${esc(r.youtube)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">▶️ Video</a>` : ""}</div>` : ""}
@@ -340,7 +347,7 @@ function openRecipe(id) {
     </div>`, { full: true });
   if (r.fromMealDB) $("#keepBtn", w).onclick = async () => { $("#keepBtn", w).textContent = "Saving…"; await saveToMine(r); S.favs.add(id); await DB.setKV("favs", [...S.favs]); w.close(); render(); toast("Added to your recipes 💛"); openRecipe(id); };
   else $("#favBtn", w).onclick = async () => { await toggleFav(id); $("#favBtn", w).textContent = S.favs.has(id) ? "❤️ Saved" : "🤍 Save"; render(); };
-  $$("[data-rate]", w).forEach(li => li.onclick = () => openRateIngredient(li.dataset.rate, () => { w.close(); render(); openRecipe(id); }));
+  $$("[data-rate]", w).forEach(li => li.onclick = () => openRateIngredient(li.dataset.rate, () => { w.close(); render(); openRecipe(id); }, li.dataset.form));
   $("#ateBtn", w).onclick = async () => { if (r.fromMealDB) { await saveToMine(r); render(); } openAte(findRecipe(id)); };
   if ($("#recPhoto", w)) $("#recPhoto", w).onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
@@ -392,11 +399,18 @@ const chosenGroups = root => $$("#groupChips .chip.on", root).map(c => c.dataset
 function openAte(recipe, existing, opts = {}) {
   const m = existing || { stars: 0, sit: 0, note: "", groups: recipe ? recipe.groups || [] : (opts.groups || []), at: new Date().toISOString(), name: opts.name || "", ingredients: opts.ingredients || [] };
   let stars = m.stars || 0, sit = m.sit || 0, photoFile = null;
+  const per = recipe ? kcalPerServing(recipe) : null;
+  let portion = m.portion || 1, kTouched = existing ? true : false;
+  const PORTIONS = [[0.25, "A few bites"], [0.5, "Half"], [1, "One serving"], [1.5, "A bit more"], [2, "Seconds"]];
+  const kStart = existing ? (m.kcal || "") : per ? Math.round(per.kcal * portion) : "";
   const w = openSheet(`
     <h2>${existing ? "Edit meal" : recipe ? "Nice! 🎉 " + esc(recipe.title) : "I ate something"}</h2>
     ${recipe ? "" : `<div class="field"><label>What did you eat?</label><input class="input" id="mName" placeholder="e.g. grandma's chicken soup" value="${esc(m.name || "")}"></div>
     <div class="field"><label>Main ingredients <span style="font-weight:600;color:var(--ink-3)">(optional, helps the lab tracker)</span></label><input class="input" id="mIngs" placeholder="chicken, rice, cream, cheese" value="${esc((m.ingredients || []).join(", "))}"></div>`}
     <div class="field"><label>When</label><input class="input" type="datetime-local" id="mAt" value="${localInput(m.at)}"></div>
+    ${recipe ? `<div class="field"><label>How much did you eat?</label><div class="chips" id="portion">${PORTIONS.map(([v, t]) => `<button type="button" class="chip ${v === portion ? "on" : ""}" data-p="${v}">${t}</button>`).join("")}</div></div>` : ""}
+    <div class="field" style="${showKcal() ? "" : "display:none"}"><label>Calories <span style="font-weight:600;color:var(--ink-3)">(${per ? (per.estimated ? "estimated — change it if you know better" : "from the label") : "optional"})</span></label>
+      <input class="input" id="mKcal" inputmode="numeric" value="${kStart}" placeholder="${per ? "" : "e.g. 300 — leave blank if you don't know"}">${per ? `<div class="small-print" style="margin-top:4px">${per.estimated ? "≈ " : ""}${fmtKcal(per.kcal)} cal per ${recipe.servingLabel ? esc(recipe.servingLabel) : "serving"}</div>` : ""}</div>
     <div class="field"><label>How was it?</label><div class="starpick" id="stars">${[1, 2, 3, 4, 5].map(i => `<button type="button" data-s="${i}">★</button>`).join("")}</div></div>
     <div class="field"><label>How did it sit with you? <span style="font-weight:600;color:var(--ink-3)">(can answer later)</span></label>
       <div class="sitpick" id="sit">${[3, 2, 1].map(i => `<button type="button" data-v="${i}"><span>${SIT[i].e}</span>${SIT[i].t}</button>`).join("")}</div></div>
@@ -410,6 +424,11 @@ function openAte(recipe, existing, opts = {}) {
   $$("#stars button", w).forEach(b => b.onclick = () => { stars = +b.dataset.s === stars ? 0 : +b.dataset.s; paintStars(); });
   $$("#sit button", w).forEach(b => b.onclick = () => { sit = +b.dataset.v === sit ? 0 : +b.dataset.v; paintSit(); });
   paintStars(); paintSit(); bindChips(w);
+  $$("#portion .chip", w).forEach(b => b.onclick = () => {
+    portion = +b.dataset.p; $$("#portion .chip", w).forEach(x => x.classList.toggle("on", x === b));
+    if (per && (!kTouched || existing)) { $("#mKcal", w).value = Math.round(per.kcal * portion); }
+  });
+  $("#mKcal", w).oninput = () => { kTouched = true; };
   const ingBox = $("#mIngs", w);
   if (ingBox) ingBox.addEventListener("change", () => {   // auto-tick food groups from what was typed
     const gs = guessGroups(ingBox.value.split(",").map(x => x.trim()).filter(Boolean));
@@ -421,6 +440,9 @@ function openAte(recipe, existing, opts = {}) {
     const name = recipe ? recipe.title : ($("#mName", w)?.value.trim() || m.name);
     if (!name) { toast("What did you eat? 🙂"); return; }
     const meal = { ...m, id: m.id || uid(), recipeId: recipe ? recipe.id : (m.recipeId || null), name, at: new Date($("#mAt", w).value).toISOString(), stars, sit: sit || null, note: $("#mNote", w).value.trim(), groups: chosenGroups(w) };
+    const kv = parseInt(($("#mKcal", w).value || "").replace(/[^\d]/g, ""), 10);
+    meal.kcal = kv > 0 && kv < 10000 ? kv : null;
+    if (recipe) meal.portion = portion;
     if (ingBox) meal.ingredients = ingBox.value.split(",").map(x => x.trim()).filter(Boolean);
     if (photoFile) {
       meal.photoId = await savePhoto(photoFile);
@@ -455,9 +477,9 @@ function openCheckin(existing) {
     <h2>Daily check-in</h2>
     <div class="field"><label>Day</label><input class="input" type="date" id="cDate" value="${c.date}"></div>
     <div class="field"><label>How's your tummy overall?</label><div class="feelpick" id="feel">${[1, 2, 3, 4, 5].map(i => `<button type="button" data-v="${i}"><span>${FEEL[i].e}</span>${FEEL[i].t}</button>`).join("")}</div></div>
+    <div class="field"><label>🚽 Bathroom trips today</label><div class="stepper"><button type="button" id="bMinus">−</button><b id="bVal">${bath ?? "–"}</b><button type="button" id="bPlus">＋</button></div><div class="small-print" style="margin-top:4px">One of the main things GI doctors ask about.</div></div>
     <div class="field"><label>Pain level: <b id="painV">${c.pain}</b> / 10</label><input type="range" class="range" min="0" max="10" value="${c.pain}" id="cPain"><div class="range-row"><span>none</span><span>worst</span></div></div>
-    <div class="field"><label>Energy</label><div class="feelpick" id="energy">${["🪫", "😴", "🙂", "💪", "⚡"].map((e, i) => `<button type="button" data-v="${i + 1}"><span>${e}</span>${["Empty", "Low", "Okay", "Good", "Great"][i]}</button>`).join("")}</div></div>
-    <div class="field"><label>Bathroom trips <span style="font-weight:600;color:var(--ink-3)">(optional)</span></label><div class="stepper"><button type="button" id="bMinus">−</button><b id="bVal">${bath ?? "–"}</b><button type="button" id="bPlus">＋</button></div></div>
+    <div class="field"><label>Energy</label><div class="feelpick" id="energy">${["🪫", "😴", "😐", "💪", "⚡"].map((e, i) => `<button type="button" data-v="${i + 1}"><span>${e}</span>${["Empty", "Low", "Okay", "Good", "Great"][i]}</button>`).join("")}</div></div>
     <div class="field"><label>Anything else?</label><textarea class="input" id="cNote" placeholder="stressful day, slept bad, started new med…">${esc(c.note)}</textarea></div>
     <div class="actions">${existing ? `<button class="btn danger" id="cDel">🗑 Delete</button>` : ""}<button class="btn primary" id="cSave">Save</button></div>`);
   const paint = (id, v) => $$(`#${id} button`, w).forEach(b => b.classList.toggle("on", +b.dataset.v === v));
@@ -523,6 +545,7 @@ function openRecipeEditor(existing, opts = {}) {
     <div class="field" style="${rest ? "display:none" : ""}"><label>Effort</label><div class="seg" id="effSeg">${Object.entries(EFFORT).filter(([k]) => k !== "order" || effort === "order").map(([k, v]) => `<button type="button" data-e="${k}" class="${effort === k ? "on" : ""}">${v}</button>`).join("")}</div></div>
     <div class="row"><div class="field"><label>Time</label><input class="input" id="rTime" value="${esc(r.time)}" placeholder="20 min"></div>
     <div class="field"><label>Serves</label><input class="input" id="rServ" inputmode="numeric" value="${esc(r.servings)}" placeholder="2"></div></div>
+    <div class="field"><label>Calories per serving <span style="font-weight:600;color:var(--ink-3)">(optional — blank = estimate it)</span></label><input class="input" id="rKcal" inputmode="numeric" value="${r.kcal && !r.kcalEstimated ? r.kcal : ""}" placeholder="${(() => { const k = r.ingredients.length && kcalPerServing({ ...r, kcal: null }); return k ? "≈ " + k.kcal + " estimated" : "e.g. 450"; })()}"></div>
     <div id="warns"></div>
     <div class="field"><label>${rest ? "What's in it — one per line" : "Ingredients — one per line"}</label><textarea class="input" id="rIng" rows="6" placeholder="2 cups white rice&#10;1 chicken breast">${esc(r.ingredients.join("\n"))}</textarea></div>
     <div class="field"><label>${rest ? "How you order it / tips (optional)" : "Steps — one per line"}</label><textarea class="input" id="rSteps" rows="6">${esc(r.steps.join("\n"))}</textarea></div>
@@ -545,7 +568,7 @@ function openRecipeEditor(existing, opts = {}) {
     const title = $("#rTitle", w).value.trim();
     if (!title) { toast("Give it a name 🙂"); return; }
     const rec = { ...r, id: r.id || "u_" + uid(), title, emoji: $("#rEmoji", w).value.trim() || "🍽️",
-      moods: $$("#moodChips .chip.on", w).map(c => c.dataset.m), effort, time: $("#rTime", w).value.trim(), servings: $("#rServ", w).value.trim(),
+      moods: $$("#moodChips .chip.on", w).map(c => c.dataset.m), effort, time: $("#rTime", w).value.trim(), servings: $("#rServ", w).value.trim(), kcal: (k => k > 0 && k < 10000 ? k : null)(parseInt(($("#rKcal", w).value || "").replace(/[^\d]/g, ""), 10)), kcalEstimated: false,
       ingredients: lines("#rIng"), steps: lines("#rSteps"), tip: $("#rTip", w).value.trim(), groups: chosenGroups(w), createdAt: r.createdAt || new Date().toISOString() };
     delete rec.builtIn;
     if (rest) { rec.restaurant = ($("#rRest", w)?.value || "").trim() || "Restaurant"; rec.effort = "order"; rec.time = ""; rec.emoji = rec.emoji === "🍽️" ? "🚗" : rec.emoji; }
@@ -567,10 +590,12 @@ function openAddMenu() {
     <button data-a="med"><span class="ae">💊</span><b>Took a med</b><small>Pill, shot or infusion</small></button>
     <button data-a="order"><span class="ae">🚗</span><b>Restaurant order</b><small>Save what you get when you eat out</small></button>
     <button data-a="import"><span class="ae">📌</span><b>Import from a link</b><small>Pinterest pin or any recipe website</small></button>
-    <button data-a="snack"><span class="ae">🛒</span><b>Check a store snack</b><small>Read a label against your rules</small></button></div>`);
+    <button data-a="snack"><span class="ae">🛒</span><b>Check a store snack</b><small>Read a label against your rules</small></button>
+    <button data-a="drink"><span class="ae">💧</span><b>Drink</b><small>Water, rehydration, other</small></button>
+    <button data-a="weight"><span class="ae">⚖️</span><b>Weight</b><small>For your doctor's trend chart</small></button></div>`);
   $$("[data-a]", w).forEach(b => b.onclick = () => {
     w.close();
-    ({ ate: () => openAte(null), checkin: () => openCheckin(), recipe: () => openRecipeEditor(), lab: () => openLab(), import: () => openImport(), order: () => openRecipeEditor(null, { restaurant: true }), build: () => openBuilder(), med: () => openTookPicker(), snack: () => openSnackFinder() })[b.dataset.a]();
+    ({ ate: () => openAte(null), checkin: () => openCheckin(), recipe: () => openRecipeEditor(), lab: () => openLab(), import: () => openImport(), order: () => openRecipeEditor(null, { restaurant: true }), build: () => openBuilder(), med: () => openTookPicker(), snack: () => openSnackFinder(), drink: () => openAddDrink(), weight: () => openWeight() })[b.dataset.a]();
   });
 }
 
@@ -641,7 +666,12 @@ function renderTrack() {
     <div class="panel"><h3>How I've been feeling</h3><div class="ps">Daily tummy check-in · 1 = rough, 5 = great · tap the chart</div><div id="feelChart"></div>
       ${tableHTML(cis.sort((a, b) => a.date.localeCompare(b.date)).map(c => [Charts.fmtDay(c.date), FEEL[c.feel].e + " " + c.feel, c.pain + "/10", c.bathroom ?? "–"]), ["Day", "Tummy", "Pain", "Bathroom"])}</div>
     <div class="panel"><h3>Pain</h3><div class="ps">0 = none, 10 = worst</div><div id="painChart"></div></div>
-    <div class="panel"><h3>💧 Water</h3><div class="ps">Cups a day · goal ${S.hydGoal.w}${S.hydGoal.e ? ` · electrolytes shown in the tip` : ""}</div><div id="waterChart"></div></div>
+    <div class="panel"><h3>🚽 Bathroom trips</h3><div class="ps">Per day, from your check-ins</div><div id="bathChart"></div></div>
+    ${showKcal() && meals.some(m => m.kcal) ? `<div class="panel"><h3>🔥 Calories</h3><div class="ps">Per day, from meals with a calorie number${S.kcalGoal ? ` · goal ${fmtKcal(S.kcalGoal)}` : ""}</div><div id="kcalChart"></div></div>` : ""}
+    <div class="panel"><h3>💧 Drinks</h3><div class="ps">Fluid oz a day (1 cup = 8 oz) · goal ${hydGoalNorm().oz} oz</div><div id="waterChart"></div></div>
+    <div class="panel"><h3>⚖️ Weight</h3><div class="ps">${S.weights.length ? `All weigh-ins · ${wtUnit()}` : "Optional — log weigh-ins to see the trend"}</div><div id="wtChart"></div>
+      ${S.weights.length ? `<div class="wt-list">${S.weights.slice(-4).reverse().map(x => `<button class="chip" data-wt="${x.id}">${Charts.fmtDay(x.date)} · ${x.value} ${x.unit}</button>`).join("")}</div>` : ""}
+      <div class="actions" style="margin-bottom:0"><button class="btn ghost" id="addWt">⚖️ Add weight</button></div></div>
     <div class="panel"><h3>Food groups vs. how you felt</h3><div class="ps">Compared to your usual (${ins.baseline ? ins.baseline.toFixed(1) + " of 5" : "not enough data yet"}). Tap a bar.</div>
       <div id="groupChart"></div>
       ${ins.pending.length ? `<div class="small-print">Still learning (need 3+ meals): ${ins.pending.map(p => `${GROUP_BY_ID[p.id]?.emoji || ""} ${GROUP_BY_ID[p.id]?.label || p.id} (${p.n})`).join(", ")}</div>` : ""}
@@ -655,9 +685,20 @@ function renderTrack() {
   $$("#rangeSeg button").forEach(b => b.onclick = () => { S.trackRange = +b.dataset.r; renderTrack(); });
   Charts.line($("#feelChart"), { points: cis.map(c => ({ x: c.date, y: c.feel, c })), days, yMin: 1, yMax: 5, yTicks: [1, 2, 3, 4, 5], color: "var(--accent)", empty: "Do a daily check-in to start the graph 🫶",
     tipFmt: p => `${FEEL[p.y].e} ${FEEL[p.y].t} · pain ${p.c.pain}/10${p.c.note ? "<br>" + esc(p.c.note).slice(0, 40) : ""}`, aria: "Tummy score by day", markers: medMarkers() });
-  const hydPts = days.filter(d => S.hyd[d]).map(d => ({ x: d, y: S.hyd[d].w || 0, h: S.hyd[d] }));
-  Charts.line($("#waterChart"), { points: hydPts, days, yMin: 0, yMax: Math.max(S.hydGoal.w + 2, ...hydPts.map(p => p.y)), color: "#5aa9e6", height: 140, empty: "Tap 💧 on the feed to start tracking water",
-    tipFmt: p => `💧 ${p.y} cups${p.h.e ? ` · ⚡ ${p.h.e}` : ""}` });
+  const hydPts = days.filter(d => S.hyd[d]).map(d => { const h = hydDay(d); return { x: d, y: Math.round(h.oz), h }; });
+  Charts.line($("#waterChart"), { points: hydPts, days, yMin: 0, yMax: Math.max(hydGoalNorm().oz + 16, ...hydPts.map(p => p.y)), color: "#5aa9e6", height: 140, empty: "Tap 💧 on the feed to start tracking drinks",
+    tipFmt: p => `💧 ${p.y} oz (${cupsTxt(p.y)})${p.h.ors ? ` · ⚡ ${p.h.ors} rehydration` : ""}` });
+  const bathPts = cis.filter(c => c.bathroom != null).map(c => ({ x: c.date, y: c.bathroom }));
+  Charts.line($("#bathChart"), { points: bathPts, days, yMin: 0, yMax: Math.max(6, ...bathPts.map(p => p.y)), color: "#b48cd9", height: 130, empty: "Add bathroom trips in your daily check-in", tipFmt: p => `🚽 ${p.y} trip${p.y === 1 ? "" : "s"}` });
+  if ($("#kcalChart")) {
+    const byDay = {}; meals.forEach(m => { if (m.kcal) byDay[dayKey(m.at)] = (byDay[dayKey(m.at)] || 0) + m.kcal; });
+    const kp = days.filter(d => byDay[d]).map(d => ({ x: d, y: Math.round(byDay[d]) }));
+    Charts.line($("#kcalChart"), { points: kp, days, yMin: 0, yMax: Math.max(S.kcalGoal || 0, ...kp.map(p => p.y)) * 1.1, color: "var(--accent)", height: 140, tipFmt: p => `🔥 ${fmtKcal(p.y)} cal` });
+  }
+  const wp = weightPoints();
+  Charts.line($("#wtChart"), { points: wp, connectGaps: true, color: "#7bc4a8", height: 140, empty: "No weigh-ins yet", yMin: wp.length ? Math.floor(Math.min(...wp.map(p => p.y)) - 3) : 0, yMax: wp.length ? Math.ceil(Math.max(...wp.map(p => p.y)) + 3) : 10, tipFmt: p => `⚖️ ${p.y} ${wtUnit()}${p.wt.note ? "<br>" + esc(p.wt.note).slice(0, 40) : ""}` });
+  $("#addWt").onclick = () => openWeight();
+  $$("[data-wt]").forEach(b => b.onclick = () => openWeight(S.weights.find(x => x.id === b.dataset.wt)));
   Charts.line($("#painChart"), { points: cis.map(c => ({ x: c.date, y: c.pain })), days, yMin: 0, yMax: 10, yTicks: [0, 5, 10], color: "var(--bad)", empty: "Pain shows up here after check-ins", tipFmt: p => `Pain ${p.y}/10`, height: 140 });
   Charts.diverging($("#groupChart"), rows);
   tests.forEach((t, i) => {
@@ -735,11 +776,13 @@ function historyHTML() {
 function renderMe() {
   const favs = allRecipes().filter(r => S.favs.has(r.id));
   const ruleCount = Object.values(S.rules).reduce((a, l) => a + l.length, 0);
-  const orders = S.userRecipes.filter(r => r.restaurant), mine = S.userRecipes.filter(r => !r.restaurant);
+  const orders = S.userRecipes.filter(r => r.restaurant), snacks = S.userRecipes.filter(r => r.storeBought), mine = S.userRecipes.filter(r => !r.restaurant && !r.storeBought);
   $("#view").innerHTML = `
     <div class="top"><div><h1>${S.name ? esc(S.name) + "'s" : "My"} kitchen</h1><div class="sub">Saved stuff, your recipes, your rules</div></div>${flareChip()}</div>
     <div class="menu-list">
       <button id="mReport"><span class="mi">🩺</span>Doctor report<span class="ma">›</span></button>
+      <button id="mPlates"><span class="mi">🍽️</span>Plates & calories<span class="ma">${S.mealGoal ? S.mealGoal + " a day" + (S.kcalGoal ? " · " + fmtKcal(S.kcalGoal) + " cal" : "") : "hidden"} ›</span></button>
+      <button id="mDrinks"><span class="mi">💧</span>Drinks<span class="ma">${hydGoalNorm().oz} oz goal ›</span></button>
       <button id="mMeds"><span class="mi">💊</span>Meds & infusions<span class="ma">${activeMeds().length} active ›</span></button>
       <button id="mIngs"><span class="mi">📒</span>My ingredients<span class="ma">${Object.keys(S.ing).length} rated ›</span></button>
       <button id="mRules"><span class="mi">📝</span>My food rules<span class="ma">${ruleCount} items ›</span></button>
@@ -753,6 +796,9 @@ function renderMe() {
     <div class="sec">👩‍🍳 My recipes (${mine.length})</div>
     ${mine.length ? `<div class="grid">${mine.map(tileHTML).join("")}</div>` : ""}
     <div class="actions"><button class="btn" id="mNew">＋ Add a recipe</button></div>
+    <div class="sec">🛒 My snacks (${snacks.length})</div>
+    ${snacks.length ? `<div class="grid">${snacks.map(tileHTML).join("")}</div>` : ""}
+    <div class="actions"><button class="btn" id="mSnack">🛒 Check a store snack</button></div>
     <div class="sec">🚗 My restaurant orders (${orders.length})</div>
     ${orders.length ? `<div class="grid">${orders.map(tileHTML).join("")}</div>` : `<div class="small-print" style="margin-top:0">Save your usual orders (like nuggets + fries) to log them in one tap.</div>`}
     <div class="actions"><button class="btn" id="mOrder">＋ Add a restaurant order</button></div>
@@ -761,8 +807,11 @@ function renderMe() {
   $("#mRules").onclick = openRules;
   $("#mIngs").onclick = () => openNotebook();
   $("#mMeds").onclick = openMeds;
+  $("#mPlates").onclick = async () => { if (!S.mealGoal) { S.mealGoal = 5; await DB.setKV("mealGoal", 5); } openMealGoal(); };
+  $("#mDrinks").onclick = async () => { if (!hydGoalNorm().on) { S.hydGoal.on = true; await DB.setKV("hydGoal", S.hydGoal); } openDrinks(); };
   $("#mReport").onclick = openReportPicker;
   $("#mNew").onclick = () => openRecipeEditor();
+  $("#mSnack").onclick = openSnackFinder;
   $("#mOrder").onclick = () => openRecipeEditor(null, { restaurant: true });
   $("#mName").onclick = async () => { const n = prompt("What should the app call you?", S.name); if (n === null) return; S.name = n.trim(); await DB.setKV("name", S.name); render(); };
   $("#mBackup").onclick = backup;

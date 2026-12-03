@@ -341,3 +341,40 @@ details.tbl td, details.tbl th { padding: 6px 4px; border-bottom: 1px solid var(
 .snk-verdict { display: flex; flex-direction: column; gap: 4px; border: 1.5px solid; border-radius: 16px; padding: 12px 14px; margin: 12px 0 4px; background: var(--surface); font-size: 14px; color: var(--ink-2); }
 .snk-verdict b { font-size: 16px; }
 .snk-nova { font-size: 12.5px; color: var(--ink-3); }
+
+/* plates that fill part-way: a ring that fills like a pie */
+.mc-dot i { font-style: normal; display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; }
+.mc-dot.part { border: 0; padding: 3px; background: conic-gradient(var(--accent) calc(var(--f) * 360deg), var(--line) 0); }
+.mc-dot.part i { background: var(--surface); }
+.mc-dot.on { box-shadow: inset 0 0 0 2px var(--accent); }
+.mc-note { margin-top: 4px; font-size: 12px; color: var(--ink-3); }
+
+/* today's meals */
+.today-head { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin: 4px 2px 8px; }
+.today-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.today-tile { position: relative; aspect-ratio: 16 / 10; border-radius: 14px; overflow: hidden; background: var(--surface); text-align: left; }
+.today-tile .ph { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.today-tile .ph.pkg { object-fit: contain; padding: 6%; background: #f4eee8; }
+.today-tile .ph-fallback { font-size: 34px; }
+.today-tile .shade { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 30%, rgba(0,0,0,.78)); }
+.today-tile .tt { position: absolute; left: 8px; right: 8px; bottom: 6px; color: #fff; line-height: 1.15; }
+.today-tile .tt b { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.today-tile .tt small { font-size: 11px; color: #eadfd5; font-weight: 700; }
+
+/* drinks */
+.drink-card { background: var(--surface); border-radius: 18px; padding: 12px 14px; margin-bottom: 12px; }
+.drink-card.done { box-shadow: inset 0 0 0 2px #5aa9e6; }
+.dc-top { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; }
+.dc-e { font-size: 24px; }
+.dc-t { flex: 1; display: flex; flex-direction: column; line-height: 1.2; }
+.dc-t b { font-size: 20px; } .dc-t b small { font-size: 13px; color: var(--ink-3); }
+.dc-t > small { font-size: 12px; color: var(--ink-3); font-weight: 700; }
+.dc-top .go { color: var(--accent); font-weight: 800; font-size: 20px; }
+.dc-bar { height: 8px; border-radius: 99px; background: var(--surface-2); overflow: hidden; margin: 10px 0; }
+.dc-bar span { display: block; height: 100%; background: #5aa9e6; border-radius: 99px; }
+.dc-btns { display: flex; gap: 8px; } .dc-btns .btn { flex: 1; }
+.drink-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.drink-kinds button { text-align: left; background: var(--surface); border-radius: 14px; padding: 10px 12px; }
+.drink-kinds button.on { box-shadow: inset 0 0 0 2px var(--accent); }
+.drink-kinds span { font-size: 22px; display: block; } .drink-kinds b { display: block; font-size: 14px; } .drink-kinds small { color: var(--ink-3); font-size: 11.5px; }
+.wt-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

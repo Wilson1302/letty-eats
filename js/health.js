@@ -1,51 +1,136 @@
-/* 💧 Water + ⚡ electrolytes, and 💊 meds & infusions */
+/* 💧 Drinks, ⚖️ weight, and 💊 meds & infusions */
 
-/* ---------------- Hydration ---------------- */
-// S.hyd = { "YYYY-MM-DD": { w: cups, e: servings } }, S.hydGoal = { w: 8, e: 2, on: true }
-const hydToday = () => S.hyd[todayKey()] || { w: 0, e: 0 };
+/* ---------------- Drinks ----------------
+   Logged in fluid ounces (1 cup = 8 oz). Every drink counts toward the fluid total;
+   oral rehydration drinks (Pedialyte, Liquid I.V., DripDrop, homemade ORS…) are also counted on their own.
+   Default goal 74 oz ≈ 9 cups: the US National Academies' reference intake from drinks for adult women.
+   It's a starting point, not a rule — diarrhea, heat and exercise raise needs, so the care team has the final say.
+   S.hyd = { "YYYY-MM-DD": { oz, ors, log: [{ t, k, oz }] } }  (older entries { w: cups, e: count } are read too)
+   S.hydGoal = { oz: 74, ors: 0, on: true } */
+const DRINKS = {
+  water: { e: "💧", t: "Water" },
+  ors: { e: "⚡", t: "Rehydration drink", hint: "Pedialyte, Liquid I.V., DripDrop, homemade ORS" },
+  sports: { e: "🏃", t: "Sports drink", hint: "Gatorade, Powerade…" },
+  other: { e: "🥤", t: "Other drink", hint: "juice, tea, milk, broth…" }
+};
+const DEFAULT_OZ_GOAL = 74;
+function hydDay(d) {
+  const h = S.hyd[d]; if (!h) return { oz: 0, ors: 0, log: [] };
+  if (h.oz == null) return { oz: (h.w || 0) * 8, ors: h.e || 0, log: [] };   // older cup-based entries
+  return { oz: h.oz || 0, ors: h.ors || 0, log: h.log || [] };
+}
+const hydToday = () => hydDay(todayKey());
+function hydGoalNorm() {
+  const g = S.hydGoal || {};
+  if (g.oz == null) { g.oz = g.w && g.w !== 8 ? g.w * 8 : DEFAULT_OZ_GOAL; g.ors = 0; delete g.w; delete g.e; }
+  if (g.on == null) g.on = true;
+  S.hydGoal = g; return g;
+}
+const cupsTxt = oz => { const c = Math.round(oz / 8 * 10) / 10; return `${c} cup${c === 1 ? "" : "s"}`; };
 
 function hydrationHTML() {
-  if (!S.hydGoal.on) return "";
-  const t = hydToday(), g = S.hydGoal;
-  const cell = (k, emoji, label, unit, n, goal) => `
-    <div class="hyd-cell ${goal && n >= goal ? "done" : ""}">
-      <button class="hyd-btn" data-hyd="${k}" data-d="-1" aria-label="minus">−</button>
-      <div class="hyd-mid" data-hydgoal="1"><span class="hyd-e">${emoji}</span><b>${n}${goal ? `<small>/${goal}</small>` : ""}</b><small>${label}${unit ? ` · ${unit}` : ""}</small></div>
-      <button class="hyd-btn plus" data-hyd="${k}" data-d="1" aria-label="plus">＋</button>
-    </div>`;
-  return `<div class="hyd-row">${cell("w", "💧", "Water", "cups", t.w, g.w)}${g.e ? cell("e", "⚡", "Electrolytes", "", t.e, g.e) : ""}</div>`;
+  const g = hydGoalNorm(); if (!g.on) return "";
+  const t = hydToday(), pct = Math.min(100, t.oz / g.oz * 100);
+  return `<div class="drink-card ${t.oz >= g.oz ? "done" : ""}">
+    <button class="dc-top" data-hydgoal="1"><span class="dc-e">💧</span><span class="dc-t"><b>${Math.round(t.oz)} <small>of ${g.oz} oz</small></b><small>${cupsTxt(t.oz)} so far · 1 cup = 8 oz${t.ors || g.ors ? ` · ⚡ ${t.ors}${g.ors ? "/" + g.ors : ""} rehydration` : ""}</small></span><span class="go">›</span></button>
+    <div class="dc-bar"><span style="width:${pct}%"></span></div>
+    <div class="dc-btns"><button class="btn small" data-drink="water" data-oz="8">＋ 1 cup (8 oz)</button><button class="btn small" data-drink="pick">＋ Other amount / drink</button></div>
+  </div>`;
 }
-async function addHyd(k, d) {
-  const key = todayKey(), cur = { w: 0, e: 0, ...(S.hyd[key] || {}) };
-  cur[k] = Math.max(0, (cur[k] || 0) + d);
+async function addDrink(k, oz, at) {
+  const key = dayKey(at || new Date()), cur = hydDay(key);
+  cur.log.push({ t: (at || new Date()).toISOString(), k, oz });
+  cur.oz += oz; if (k === "ors") cur.ors += 1;
   S.hyd[key] = cur;
   await DB.setKV("hydration", S.hyd);
+  const g = hydGoalNorm();
+  if (key === todayKey() && cur.oz >= g.oz && cur.oz - oz < g.oz) toast("Fluid goal hit 💧💛"); else toast(`${DRINKS[k].e} +${oz} oz`);
+}
+async function removeDrink(key, i) {
+  const cur = hydDay(key), d = cur.log[i]; if (!d) return;
+  cur.log.splice(i, 1); cur.oz = Math.max(0, cur.oz - d.oz); if (d.k === "ors") cur.ors = Math.max(0, cur.ors - 1);
+  S.hyd[key] = cur; await DB.setKV("hydration", S.hyd);
 }
 function bindHydration() {
-  $$("[data-hyd]").forEach(b => b.onclick = async e => {
+  $$("[data-drink]").forEach(b => b.onclick = async e => {
     e.stopPropagation();
-    await addHyd(b.dataset.hyd, +b.dataset.d);
-    const t = hydToday(), g = S.hydGoal;
-    if (+b.dataset.d > 0 && b.dataset.hyd === "w" && t.w === g.w) toast("Water goal hit 💧💛");
-    else if (+b.dataset.d > 0) toast(b.dataset.hyd === "w" ? "💧 +1 cup" : "⚡ +1 electrolyte");
-    render();
+    if (b.dataset.drink === "pick") return openAddDrink();
+    await addDrink(b.dataset.drink, +b.dataset.oz); render();
   });
-  $$("[data-hydgoal]").forEach(b => b.onclick = openHydGoal);
+  $$("[data-hydgoal]").forEach(b => b.onclick = openDrinks);
 }
-function openHydGoal() {
-  const g = S.hydGoal;
-  const w = openSheet(`<h2>Water & electrolytes</h2>
-    <div class="small-print" style="margin:-8px 0 14px">Tap ＋ each time you finish a cup of water (about 8 oz) or an electrolyte drink/packet. Ask your care team what goal makes sense for you.</div>
-    <div class="lbl">Water goal (cups a day)</div>
-    <div class="chips" style="margin-bottom:16px">${[4, 6, 8, 10, 12].map(n => `<button class="chip ${g.w === n ? "on" : ""}" data-w="${n}">${n}</button>`).join("")}</div>
-    <div class="lbl">Electrolyte goal (a day)</div>
-    <div class="chips" style="margin-bottom:16px">${[0, 1, 2, 3, 4].map(n => `<button class="chip ${g.e === n ? "on" : ""}" data-e="${n}">${n === 0 ? "Don't track" : n}</button>`).join("")}</div>
-    <div class="actions"><button class="btn ghost" id="hydHide">${g.on ? "Hide from feed" : "Show on feed"}</button><button class="btn primary" id="hydOk">Done</button></div>`);
-  $$("[data-w]", w).forEach(b => b.onclick = () => { g.w = +b.dataset.w; $$("[data-w]", w).forEach(x => x.classList.toggle("on", x === b)); });
-  $$("[data-e]", w).forEach(b => b.onclick = () => { g.e = +b.dataset.e; $$("[data-e]", w).forEach(x => x.classList.toggle("on", x === b)); });
-  $("#hydHide", w).onclick = async () => { g.on = !g.on; await DB.setKV("hydGoal", g); w.close(); render(); };
-  $("#hydOk", w).onclick = async () => { await DB.setKV("hydGoal", g); w.close(); render(); };
+function openAddDrink(after) {
+  let k = "water", oz = 8;
+  const w = openSheet(`<h2>Add a drink</h2>
+    <div class="lbl">What was it?</div>
+    <div class="drink-kinds">${Object.entries(DRINKS).map(([id, d]) => `<button data-k="${id}" class="${id === k ? "on" : ""}"><span>${d.e}</span><b>${d.t}</b>${d.hint ? `<small>${d.hint}</small>` : ""}</button>`).join("")}</div>
+    <div class="lbl" style="margin-top:14px">How much? <span style="font-weight:600;color:var(--ink-3)">(fluid oz)</span></div>
+    <div class="chips">${[4, 8, 12, 16, 20, 24, 32, 40].map(n => `<button class="chip ${n === oz ? "on" : ""}" data-oz="${n}">${n} oz${n % 8 === 0 ? ` <span style="color:var(--ink-3)">· ${n / 8} cup${n === 8 ? "" : "s"}</span>` : ""}</button>`).join("")}</div>
+    <div class="field" style="margin-top:12px"><label>Or type it</label><input class="input" id="dOz" inputmode="decimal" placeholder="oz" value=""></div>
+    <div class="small-print">💡 Sports drinks usually have more sugar and less sodium than true rehydration drinks, so they're logged separately.</div>
+    <div class="actions"><button class="btn primary" id="dAdd">Add</button></div>`);
+  $$("[data-k]", w).forEach(b => b.onclick = () => { k = b.dataset.k; $$("[data-k]", w).forEach(x => x.classList.toggle("on", x === b)); });
+  $$("[data-oz]", w).forEach(b => b.onclick = () => { oz = +b.dataset.oz; $("#dOz", w).value = ""; $$("[data-oz]", w).forEach(x => x.classList.toggle("on", x === b)); });
+  $("#dOz", w).oninput = () => $$("[data-oz]", w).forEach(x => x.classList.remove("on"));
+  $("#dAdd", w).onclick = async () => {
+    const typed = parseFloat($("#dOz", w).value.replace(",", "."));
+    const amt = typed > 0 ? typed : oz;
+    if (!(amt > 0) || amt > 200) { toast("How many oz? 🙂"); return; }
+    await addDrink(k, amt); w.close(); render(); if (after) after();
+  };
 }
+function openDrinks() {
+  const g = hydGoalNorm();
+  const w = openSheet(`<div id="drBody"></div>`);
+  const paint = () => {
+    const key = todayKey(), t = hydToday();
+    $("#drBody", w).innerHTML = `<h2>💧 Drinks today</h2>
+      <div class="small-print" style="margin:-8px 0 12px"><b>${Math.round(t.oz)} oz</b> (${cupsTxt(t.oz)}) of your ${g.oz} oz goal${t.ors ? ` · ⚡ ${t.ors} rehydration drink${t.ors === 1 ? "" : "s"}` : ""}</div>
+      ${t.log.length ? t.log.map((d, i) => `<div class="log-item"><span class="le">${DRINKS[d.k]?.e || "🥤"}</span><span class="lt"><b>${DRINKS[d.k]?.t || "Drink"} · ${d.oz} oz</b><span>${new Date(d.t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}</span></span><button class="slot-b" data-rm="${i}" aria-label="remove">✕</button></div>`).join("") : `<div class="small-print">${t.oz ? "Added with the older counter." : "Nothing yet today."}</div>`}
+      <div class="actions"><button class="btn" id="drAdd">＋ Add a drink</button></div>
+      <div class="sec">Goals</div>
+      <div class="field"><label>Daily fluid goal (oz)</label><input class="input" id="gOz" inputmode="decimal" value="${g.oz}"><div class="small-print" id="gCups">${cupsTxt(g.oz)}</div></div>
+      <div class="small-print" style="margin-top:-6px">74 oz (about 9 cups) is the US National Academies' reference amount from drinks for adult women. Food adds roughly another 20%. Diarrhea, heat and exercise raise what you need, so ask your care team what's right for you.</div>
+      <div class="lbl" style="margin-top:14px">Rehydration drinks goal</div>
+      <div class="chips">${[0, 1, 2, 3, 4].map(n => `<button class="chip ${g.ors === n ? "on" : ""}" data-orsg="${n}">${n === 0 ? "No goal" : n + " a day"}</button>`).join("")}</div>
+      <div class="small-print">Only set this if your doctor or dietitian gave you one.</div>
+      <div class="actions"><button class="btn ghost" id="hydHide">${g.on ? "Hide from feed" : "Show on feed"}</button><button class="btn primary" id="hydOk">Done</button></div>`;
+    $$("[data-rm]", w).forEach(b => b.onclick = async () => { await removeDrink(key, +b.dataset.rm); paint(); render(); });
+    $("#drAdd", w).onclick = () => openAddDrink(paint);
+    $("#gOz", w).oninput = e => { const v = parseFloat(e.target.value); $("#gCups", w).textContent = v > 0 ? cupsTxt(v) : ""; };
+    $$("[data-orsg]", w).forEach(b => b.onclick = () => { g.ors = +b.dataset.orsg; $$("[data-orsg]", w).forEach(x => x.classList.toggle("on", x === b)); });
+    $("#hydHide", w).onclick = async () => { g.on = !g.on; await DB.setKV("hydGoal", g); w.close(); render(); };
+    $("#hydOk", w).onclick = async () => { const v = parseFloat($("#gOz", w).value); if (v > 0 && v < 400) g.oz = Math.round(v); await DB.setKV("hydGoal", g); w.close(); render(); };
+  };
+  paint();
+}
+
+/* ---------------- Weight ----------------
+   Optional. Lives in the Tracker and the doctor report — never on the feed. */
+const wtUnit = () => S.weightUnit || "lb";
+const toUnit = (v, from, to) => from === to ? v : to === "kg" ? v / 2.20462 : v * 2.20462;
+function openWeight(existing) {
+  const e = existing || { date: todayKey(), value: "", unit: wtUnit(), note: "" };
+  let unit = e.unit || wtUnit();
+  const w = openSheet(`<h2>⚖️ Weight</h2>
+    <div class="small-print" style="margin:-8px 0 12px">Weigh-ins help your doctor spot changes over time. Log as often or as rarely as you like.</div>
+    <div class="field"><label>Date</label><input class="input" type="date" id="wDate" value="${e.date}"></div>
+    <div class="row"><div class="field"><label>Weight</label><input class="input" id="wVal" inputmode="decimal" value="${esc(e.value)}" placeholder="0.0"></div>
+    <div class="field"><label>Unit</label><div class="seg" id="wUnit" style="margin:0">${["lb", "kg"].map(u => `<button data-u="${u}" class="${u === unit ? "on" : ""}">${u}</button>`).join("")}</div></div></div>
+    <div class="field"><label>Note <span style="font-weight:600;color:var(--ink-3)">(optional)</span></label><input class="input" id="wNote" value="${esc(e.note || "")}" placeholder="doctor's scale, after a flare…"></div>
+    <div class="actions">${existing ? `<button class="btn danger" id="wDel">🗑 Delete</button>` : ""}<button class="btn primary" id="wSave">Save</button></div>`);
+  $$("[data-u]", w).forEach(b => b.onclick = () => { unit = b.dataset.u; $$("[data-u]", w).forEach(x => x.classList.toggle("on", x === b)); });
+  if (existing) $("#wDel", w).onclick = async () => { if (!confirm("Delete this weigh-in?")) return; S.weights = S.weights.filter(x => x.id !== e.id); await DB.setKV("weights", S.weights); w.close(); render(); };
+  $("#wSave", w).onclick = async () => {
+    const v = parseFloat($("#wVal", w).value.replace(",", "."));
+    if (!(v > 0)) { toast("Enter a number 🙂"); return; }
+    const rec = { id: e.id || uid(), date: $("#wDate", w).value || todayKey(), value: v, unit, note: $("#wNote", w).value.trim() };
+    S.weights = [...S.weights.filter(x => x.id !== rec.id), rec].sort((a, b) => a.date.localeCompare(b.date));
+    S.weightUnit = unit; await DB.setKV("weights", S.weights); await DB.setKV("weightUnit", unit);
+    w.close(); render(); toast("Saved ⚖️");
+  };
+}
+const weightPoints = () => S.weights.slice().sort((a, b) => a.date.localeCompare(b.date)).map(x => ({ x: x.date, y: Math.round(toUnit(x.value, x.unit, wtUnit()) * 10) / 10, wt: x }));
 
 /* ---------------- Meds & infusions ---------------- */
 const MED_TYPES = {

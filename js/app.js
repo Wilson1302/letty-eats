@@ -47,7 +47,28 @@ async function init() {
   if (!(await DB.getKV("welcomed", false))) openWelcome();
   if ("serviceWorker" in navigator) watchForUpdates();
   checkSharedRecipe();
+  applyLook();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+}
+
+/* ---------- look: ☕ Café / 🌙 Night / 📱 Auto (follows the phone's light/dark setting) ---------- */
+const lookPref = () => { try { return localStorage.getItem("gp-theme") || "cafe"; } catch (e) { return "cafe"; } };
+const darkMQ = window.matchMedia ? matchMedia("(prefers-color-scheme: dark)") : null;
+function applyLook() {
+  const p = lookPref(), night = p === "night" || (p === "auto" && darkMQ && darkMQ.matches);
+  if (night) document.documentElement.dataset.theme = "night"; else delete document.documentElement.dataset.theme;
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = night ? "#16110e" : "#fbf6ec";
+}
+if (darkMQ) (darkMQ.addEventListener ? darkMQ.addEventListener("change", () => { if (lookPref() === "auto") { applyLook(); render(); } }) : darkMQ.addListener(() => { if (lookPref() === "auto") { applyLook(); render(); } }));
+function openLook() {
+  const opts = [["cafe", "☕", "Café", "Cream and sage — cozy and light", "#fbf6ec", "#6f8f5c"], ["night", "🌙", "Night", "Warm and dark — easy on the eyes", "#16110e", "#ffa55c"], ["auto", "📱", "Auto", "Café by day, Night when your phone is in dark mode", "linear-gradient(90deg,#fbf6ec 50%,#16110e 50%)", "#6f8f5c"]];
+  const w = openSheet(`<h2>🎨 Look</h2><div class="look-opts">${opts.map(([k, e, t, d, bg, ac]) => `<button class="look-opt ${lookPref() === k ? "on" : ""}" data-look="${k}"><span class="look-sw" style="background:${bg}"><i style="background:${ac}"></i></span><span><b>${e} ${t}</b><small>${d}</small></span></button>`).join("")}</div>`);
+  $$("[data-look]", w).forEach(b => b.onclick = () => {
+    try { localStorage.setItem("gp-theme", b.dataset.look); } catch (e) {}
+    DB.setKV("theme", b.dataset.look); applyLook();
+    $$("[data-look]", w).forEach(x => x.classList.toggle("on", x === b));
+    render();
+  });
 }
 
 /* ---------- updates: "New version ready" banner ----------
@@ -860,7 +881,7 @@ function renderMe() {
       <button id="mMeds"><span class="mi">💊</span>Meds & infusions<span class="ma">${activeMeds().length} active ›</span></button>
       <button id="mIngs"><span class="mi">📒</span>My ingredients<span class="ma">${Object.keys(S.ing).length} rated ›</span></button>
       <button id="mRules"><span class="mi">📝</span>My food rules<span class="ma">${ruleCount} items ›</span></button>
-      <button id="mTheme"><span class="mi">🎨</span>Look<span class="ma">${document.documentElement.dataset.theme === "night" ? "🌙 Night" : "☕ Café"} ›</span></button>
+      <button id="mTheme"><span class="mi">🎨</span>Look<span class="ma">${{ cafe: "☕ Café", night: "🌙 Night", auto: "📱 Auto" }[lookPref()]} ›</span></button>
       <button id="mName"><span class="mi">👋</span>My name<span class="ma">${esc(S.name || "—")} ›</span></button>
       <button id="mAbout"><span class="mi">📄</span>About, terms & privacy<span class="ma">›</span></button>
       <button id="mBackup"><span class="mi">💾</span>Back up my stuff<span class="ma">${S.lastBackup ? "last: " + new Date(S.lastBackup).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "never"} ›</span></button>
@@ -886,13 +907,7 @@ function renderMe() {
   $("#mReport").onclick = openReportPicker;
   $("#mNew").onclick = () => openRecipeEditor();
   $("#mBug").onclick = openReportProblem;
-  $("#mTheme").onclick = () => {
-    const night = document.documentElement.dataset.theme !== "night";
-    if (night) document.documentElement.dataset.theme = "night"; else delete document.documentElement.dataset.theme;
-    try { localStorage.setItem("gp-theme", night ? "night" : "cafe"); } catch (e) {}
-    DB.setKV("theme", night ? "night" : "cafe");
-    render(); toast(night ? "🌙 Night look" : "☕ Café look");
-  };
+  $("#mTheme").onclick = openLook;
   bindLists($("#view"));
   $("#mSnack").onclick = openSnackFinder;
   $("#mOrder").onclick = () => openRecipeEditor(null, { restaurant: true });

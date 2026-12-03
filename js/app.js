@@ -644,6 +644,7 @@ function openRecipeEditor(existing, opts = {}) {
     <div class="row"><div class="field" style="flex:0 0 80px"><label>Emoji</label><input class="input" id="rEmoji" value="${esc(r.emoji)}" style="text-align:center;font-size:24px;padding:9px"></div>
     <div class="field"><label>${rest ? "What you order" : "Name"}</label><input class="input" id="rTitle" value="${esc(r.title)}" placeholder="${rest ? "8-count nuggets" : "Mom's chicken & dumplings"}"></div></div>
     ${rest ? `<div class="field"><label>Restaurant</label><input class="input" id="rRest" value="${esc(r.restaurant || "")}" placeholder="Chick-fil-A"></div>` : ""}
+    ${rest ? "" : `<button type="button" class="btn small" id="rPasteTxt" style="margin:0 0 14px">📋 Paste recipe text</button>`}
     <div class="field"><label>Vibe</label><div class="chips" id="moodChips">${MOODS.map(m => `<button type="button" class="chip ${r.moods.includes(m.id) ? "on" : ""}" data-m="${m.id}">${m.emoji} ${m.label}</button>`).join("")}</div></div>
     <div class="field" style="${rest ? "display:none" : ""}"><label>Effort</label><div class="seg" id="effSeg">${Object.entries(EFFORT).filter(([k]) => k !== "order" || effort === "order").map(([k, v]) => `<button type="button" data-e="${k}" class="${effort === k ? "on" : ""}">${v}</button>`).join("")}</div></div>
     <div class="row"><div class="field"><label>Time</label><input class="input" id="rTime" value="${esc(r.time)}" placeholder="20 min"></div>
@@ -657,6 +658,15 @@ function openRecipeEditor(existing, opts = {}) {
     <div class="field"><label>Food groups in it</label>${groupChips(r.groups)}</div>
     <div class="actions"><button class="btn primary" id="rSave">Save recipe</button></div>`);
   const edLinks = { ...(r.linked || {}) };
+  if ($("#rPasteTxt", w)) $("#rPasteTxt", w).onclick = () => openPasteRecipe(p => {
+    if (p.ingredients.length) $("#rIng", w).value = p.ingredients.join("\n");
+    if (p.steps.length) $("#rSteps", w).value = p.steps.join("\n");
+    if (p.servings && !$("#rServ", w).value.trim()) $("#rServ", w).value = p.servings;
+    if (p.time && !$("#rTime", w).value.trim()) $("#rTime", w).value = p.time;
+    if (p.title && !$("#rTitle", w).value.trim()) $("#rTitle", w).value = p.title;
+    $("#rIng", w).dispatchEvent(new Event("input"));
+    toast("Filled in ✨ give it a quick look");
+  });
   if ($("#rScan", w)) $("#rScan", w).onclick = () => scanIntoEditor($("#rIng", w), edLinks, () => { $("#rScanN", w).textContent = Object.keys(edLinks).length + " scanned"; $("#rIng", w).dispatchEvent(new Event("input")); });
   bindChips(w); bindChips(w, "#moodChips");
   $$("#effSeg button", w).forEach(b => b.onclick = () => { effort = b.dataset.e; $$("#effSeg button", w).forEach(x => x.classList.toggle("on", x === b)); });
@@ -716,7 +726,14 @@ function openImport(prefillUrl = "") {
     <div class="field"><div class="row" style="gap:8px"><input class="input" id="iUrl" placeholder="https://pin.it/…" value="${esc(prefillUrl)}" inputmode="url" autocapitalize="off" autocorrect="off" style="flex:1">
     <button class="btn small" id="iPaste" style="flex:0 0 auto">Paste</button></div></div>
     <div id="iMsg"></div>
-    <div class="actions"><button class="btn primary" id="iGo">Grab the recipe</button></div>`);
+    <div class="actions"><button class="btn primary" id="iGo">Grab the recipe</button></div>
+    <div class="small-print" style="text-align:center;margin-top:14px">Site won't share it? <button class="btn small" id="iText" style="margin-left:6px">📋 Paste recipe text instead</button></div>`);
+  $("#iText", w).onclick = () => { w.close(); openPasteRecipe(p => {
+    const groups = guessGroups(p.ingredients, p.steps.join(" "));
+    openRecipeEditor(null, { prefill: { title: p.title, ingredients: p.ingredients, steps: p.steps, time: p.time, servings: p.servings, groups,
+      moods: guessMoods(p.title, p.ingredients, "", groups), effort: guessEffort(p.ingredients, p.steps), from: "paste" },
+      notice: "Sorted from your pasted text. Give the name, ingredients and food groups a quick check." });
+  }); };
   $("#iPaste", w).onclick = async () => { try { $("#iUrl", w).value = (await navigator.clipboard.readText()).trim(); } catch (e) { toast("Long-press the box and tap Paste"); } };
   $("#iGo", w).onclick = async () => {
     const url = ($("#iUrl", w).value.match(/https?:\/\/\S+/) || [""])[0];
@@ -739,7 +756,7 @@ function openImport(prefillUrl = "") {
       };
       w.close();
       openRecipeEditor(null, { prefill, photoBlob, notice: data.partial
-        ? "Got the name and photo, but that page didn't share the full recipe. Add the ingredients and steps (or open the original and copy them in)."
+        ? `Got the name and photo, but that page didn't share the full recipe. ${data.source || url ? `<a href="${esc(data.source || url)}" target="_blank" rel="noopener">Open the original</a>, copy the recipe text, then tap <b>📋 Paste recipe text</b> below.` : "Copy the recipe text from the page, then tap <b>📋 Paste recipe text</b> below."}`
         : `Pulled from <b>${esc(data.site || "the web")}</b>. Food groups were auto-guessed. Give them a quick check.` });
     } catch (e) {
       btn.textContent = "Grab the recipe"; btn.disabled = false;

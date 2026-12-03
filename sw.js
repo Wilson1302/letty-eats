@@ -1,5 +1,5 @@
 /* Offline support. Bump VERSION whenever you change app files so phones pick up the update. */
-const VERSION = "food-app-v21";
+const VERSION = "food-app-v22";
 const SHELL = [
   "./", "index.html", "styles.css", "manifest.webmanifest",
   "js/config.js", "js/db.js", "js/mealdb.js", "js/rules.js", "data/foods.js", "js/kcal.js", "js/charts.js", "js/app.js", "data/recipes.js", "data/favorites.js", "data/more-recipes.js", "data/classic-recipes.js", "data/openstove-recipes.js", "data/components.js", "js/notebook.js", "js/builder.js", "js/health.js", "js/report.js", "js/snacks.js", "js/scan.js", "js/find.js", "js/share.js", "js/lists.js", "js/mascot.js", "js/joy.js", "vendor/zxing.min.js",
@@ -7,7 +7,8 @@ const SHELL = [
 ];
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: "reload" = skip the browser's HTTP cache, so a new version never installs old files
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
@@ -29,7 +30,10 @@ self.addEventListener("fetch", e => {
       return res;
     }
     try {
-      const res = await fetch(e.request);
+      // "no-cache" = always ask the server if the file changed (cheap: unchanged files come back as 304).
+      // GitHub Pages tells browsers to keep files 10 minutes, which otherwise served the old app after an update.
+      const fresh = e.request.mode === "navigate" ? new Request(url.href, { cache: "no-cache", credentials: "same-origin" }) : new Request(e.request, { cache: "no-cache" });
+      const res = await fetch(fresh);
       if (res.ok) cache.put(e.request, res.clone());
       return res;
     } catch {

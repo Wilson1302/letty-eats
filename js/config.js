@@ -4,5 +4,5 @@ window.APP_CONFIG = {
   contact: "",                      // optional: an email people can use for questions / feedback
   // Paste your Cloudflare Worker address here (see README → "Turn on Pinterest / link import").
   // Example: "https://food-import.YOUR-SUBDOMAIN.workers.dev"
-  importProxy: ""
+  importProxy: "https://recipe-import.deanbroncos1.workers.dev"
 };

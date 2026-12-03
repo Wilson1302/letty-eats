@@ -12,7 +12,7 @@
 */
 
 const ALLOWED_ORIGINS = [
-  "https://YOUR-SITE-ADDRESS-HERE",   // ← the app's web address, e.g. https://gentle-plate.pages.dev
+  "https://wilson1302.github.io",   // ← the app's web address (change this if the app moves)
   "http://localhost:8000",
   "http://127.0.0.1:8000"
 ];

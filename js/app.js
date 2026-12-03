@@ -112,7 +112,7 @@ function recipeStats(id) {
 function photoIdFor(r) { return S.photoOverrides[r.id] || r.photoId || null; }
 function media(r) {
   const h = r.hue ?? 28;
-  const fb = `<div class="ph-fallback" style="background:linear-gradient(150deg,hsl(${h} 70% 46%),hsl(${h + 25} 55% 20%))">${esc(r.emoji || "🍽️")}</div>`;
+  const fb = `<div class="ph-fallback" style="--h:${+h || 28}">${esc(r.emoji || "🍽️")}</div>`;
   const pid = photoIdFor(r);
   if (pid && S.photoURL[pid]) return fb + `<img class="ph" src="${S.photoURL[pid]}" alt="">`;
   if (r.image) return fb + `<img class="ph${r.storeBought ? " pkg" : ""}" src="${esc(r.image)}" alt="" onerror="this.remove()" loading="lazy" referrerpolicy="no-referrer">`;
@@ -193,9 +193,10 @@ function renderFeed() {
   const ordered = [...up(loved), ...up(rest)];
   $("#view").innerHTML = `
     <div class="top">
-      <div><h1>${greeting()}${S.name ? ", " + esc(S.name) : ""}</h1><div class="sub">What sounds good?</div></div>
+      <div><h1>${greeting()}${S.name ? ", " + esc(S.name) : ""}</h1><div class="sub">${dayPick(WORDS.sub)}</div></div>
       ${flareChip()}
     </div>
+    ${streakChipHTML()}
     ${findBarHTML()}
     ${mealCounterHTML()}
     ${todayGridHTML()}
@@ -212,7 +213,7 @@ function renderFeed() {
           <div class="meta"><h2>${esc(r.title)}</h2><div class="pills">${pillsFor(r, j)}</div></div>
           ${isKeeper(r.id) ? `<span class="keep-badge big">⭐ Keeper</span>` : tried(r.id) ? `<span class="keep-badge big tried">✅ Tried</span>` : ""}
           <button class="heart" data-fav="${esc(r.id)}" aria-label="Want to try">${S.favs.has(r.id) ? "❤️" : "🤍"}</button>
-        </div>`).join("") || `<div class="empty"><span class="big">🥺</span>Nothing fits the current food rules.${S.flare ? "<br>Try turning Flare mode off, or add more flare-safe recipes." : ""}</div>`}
+        </div>`).join("") || buddyEmpty(`Nothing fits the current food rules.${S.flare ? "<br>Try turning Flare mode off, or add more flare-safe recipes." : ""}`)}
     </div>
     ${ordered.length > S.feedLimit ? `<div class="feed-more" id="feedMore">Loading more… (${S.feedLimit} of ${ordered.length})</div>` : ordered.length > 50 ? `<div class="small-print" style="text-align:center;margin:16px 0">That's all ${ordered.length} — use 🔎 Find to search</div>` : ""}`;
   bindFlare(); bindNudges($("#view")); bindFeedSeg(); bindBuildBits(); bindHydration(); bindTodayGrid(); bindFindBar();
@@ -240,7 +241,7 @@ async function renderDiscover() {
   const v = $("#view");
   const head = `<div class="top"><div><h1>Discover</h1><div class="sub">New ideas — already filtered to your rules</div></div>${flareChip()}</div>${feedSeg()}`;
   if (!MealDB.loaded) {
-    v.innerHTML = head + `<div class="empty"><span class="big">🌍</span>Loading recipes… <b id="dprog">0%</b><br><small>First time only — after this it works offline.</small></div>`;
+    v.innerHTML = head + `<div class="empty buddy">${mascot("happy", 84, "bounce")}<div>Loading recipes… <b id="dprog">0%</b><br><small>First time only — after this it works offline.</small></div></div>`;
     bindFlare(); bindFeedSeg();
     await MealDB.load(p => { const e = $("#dprog"); if (e) e.textContent = Math.round(p * 100) + "%"; });
     if (S.tab === "feed" && S.feedMode === "discover") renderDiscover();
@@ -263,7 +264,7 @@ async function renderDiscover() {
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px"><div class="small-print" style="margin:0">${total} of ${all.length} recipes fit your rules</div><button class="btn small" id="dShuffle">🔀 Shuffle</button></div>
     <div class="grid">${shown.map(({ r }) => tileHTML(r)).join("")}</div>
     ${more ? `<div class="actions"><button class="btn ghost" id="dmore">Show all ${total}</button></div>` : ""}
-    ${total ? "" : `<div class="empty"><span class="big">🤷‍♀️</span>Nothing matches that.</div>`}
+    ${total ? "" : buddyEmpty("Nothing matches that — try another word.")}
     <div class="small-print" style="text-align:center;margin-top:18px">Recipes & photos from <a href="https://www.themealdb.com" target="_blank" style="color:var(--ink-3)">TheMealDB</a> · food groups are auto-guessed, double-check them</div>`;
   bindFlare(); bindFeedSeg(); bindTiles();
   $$("[data-cat]").forEach(b => b.onclick = () => { S.disc.cat = b.dataset.cat; S.disc.all = false; renderDiscover(); });
@@ -313,7 +314,7 @@ function renderCrave() {
       <button data-e="quick" class="${S.crave.effort === "quick" ? "on" : ""}">No energy ⚡</button>
     </div>
     <div class="grid">${items.map(({ r }) => tileHTML(r)).join("")}</div>
-    ${items.length ? "" : `<div class="empty"><span class="big">🤷‍♀️</span>No matches for that combo yet.</div>`}`;
+    ${items.length ? "" : buddyEmpty("No matches for that combo yet — try fewer moods.")}`;
   bindFlare(); bindBuildBits();
   $("#snackCard").onclick = openSnackFinder; bindFindBar();
   $$("[data-mood]").forEach(b => b.onclick = () => { const m = b.dataset.mood; sel.has(m) ? sel.delete(m) : sel.add(m); renderCrave(); });
@@ -506,11 +507,14 @@ function openAte(recipe, existing, opts = {}) {
       meal.photoId = await savePhoto(photoFile);
       if (recipe && $("#usePhoto", w)?.checked) { S.photoOverrides[recipe.id] = meal.photoId; await DB.setKV("photoOverrides", S.photoOverrides); }
     }
+    const before = platesToday();
     await DB.put("meals", meal);
     S.meals = [...S.meals.filter(x => x.id !== meal.id), meal];
     $$(".sheet-wrap").forEach(x => x.remove()); document.body.style.overflow = "";
     render();
-    toast(existing ? "Updated" : "Logged — proud of you 💛");
+    if (existing) toast("Updated");
+    else if (dayKey(meal.at) === todayKey()) celebrateMeal(before);
+    else toast(pick(WORDS.logged));
     if (meal.sit === 1 && !(existing && existing.sit === 1)) openSuspect(meal);
   };
 }
@@ -556,7 +560,7 @@ function openCheckin(existing) {
     if (c.id && c.id !== rec.id) await DB.del("checkins", c.id);
     await DB.put("checkins", rec);
     S.checkins = [...S.checkins.filter(x => x.id !== rec.id && x.id !== c.id), rec];
-    w.close(); render(); toast("Checked in 🫶");
+    w.close(); render(); celebrateCheckin();
   };
 }
 
@@ -750,7 +754,7 @@ function renderTrack() {
   Charts.line($("#feelChart"), { points: cis.map(c => ({ x: c.date, y: c.feel, c })), days, yMin: 1, yMax: 5, yTicks: [1, 2, 3, 4, 5], color: "var(--accent)", empty: "Do a daily check-in to start the graph 🫶",
     tipFmt: p => `${FEEL[p.y].e} ${FEEL[p.y].t} · pain ${p.c.pain}/10${p.c.note ? "<br>" + esc(p.c.note).slice(0, 40) : ""}`, aria: "Tummy score by day", markers: medMarkers() });
   const hydPts = days.filter(d => S.hyd[d]).map(d => { const h = hydDay(d); return { x: d, y: Math.round(h.oz), h }; });
-  Charts.line($("#waterChart"), { points: hydPts, days, yMin: 0, yMax: Math.max(hydGoalNorm().oz + 16, ...hydPts.map(p => p.y)), color: "#5aa9e6", height: 140, empty: "Tap 💧 on the feed to start tracking drinks",
+  Charts.line($("#waterChart"), { points: hydPts, days, yMin: 0, yMax: Math.max(hydGoalNorm().oz + 16, ...hydPts.map(p => p.y)), color: "var(--water)", height: 140, empty: "Tap 💧 on the feed to start tracking drinks",
     tipFmt: p => `💧 ${p.y} oz (${cupsTxt(p.y)})${p.h.ors ? ` · ⚡ ${p.h.ors} rehydration` : ""}` });
   const bathPts = cis.filter(c => c.bathroom != null).map(c => ({ x: c.date, y: c.bathroom }));
   Charts.line($("#bathChart"), { points: bathPts, days, yMin: 0, yMax: Math.max(6, ...bathPts.map(p => p.y)), color: "#b48cd9", height: 130, empty: "Add bathroom trips in your daily check-in", tipFmt: p => `🚽 ${p.y} trip${p.y === 1 ? "" : "s"}` });
@@ -856,6 +860,7 @@ function renderMe() {
       <button id="mMeds"><span class="mi">💊</span>Meds & infusions<span class="ma">${activeMeds().length} active ›</span></button>
       <button id="mIngs"><span class="mi">📒</span>My ingredients<span class="ma">${Object.keys(S.ing).length} rated ›</span></button>
       <button id="mRules"><span class="mi">📝</span>My food rules<span class="ma">${ruleCount} items ›</span></button>
+      <button id="mTheme"><span class="mi">🎨</span>Look<span class="ma">${document.documentElement.dataset.theme === "night" ? "🌙 Night" : "☕ Café"} ›</span></button>
       <button id="mName"><span class="mi">👋</span>My name<span class="ma">${esc(S.name || "—")} ›</span></button>
       <button id="mAbout"><span class="mi">📄</span>About, terms & privacy<span class="ma">›</span></button>
       <button id="mBackup"><span class="mi">💾</span>Back up my stuff<span class="ma">${S.lastBackup ? "last: " + new Date(S.lastBackup).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "never"} ›</span></button>
@@ -881,6 +886,13 @@ function renderMe() {
   $("#mReport").onclick = openReportPicker;
   $("#mNew").onclick = () => openRecipeEditor();
   $("#mBug").onclick = openReportProblem;
+  $("#mTheme").onclick = () => {
+    const night = document.documentElement.dataset.theme !== "night";
+    if (night) document.documentElement.dataset.theme = "night"; else delete document.documentElement.dataset.theme;
+    try { localStorage.setItem("gp-theme", night ? "night" : "cafe"); } catch (e) {}
+    DB.setKV("theme", night ? "night" : "cafe");
+    render(); toast(night ? "🌙 Night look" : "☕ Café look");
+  };
   bindLists($("#view"));
   $("#mSnack").onclick = openSnackFinder;
   $("#mOrder").onclick = () => openRecipeEditor(null, { restaurant: true });
@@ -967,7 +979,7 @@ const DISCLAIMER = () => `
 
 function openWelcome() {
   const w = openSheet(`
-    <div style="text-align:center;font-size:56px;margin-top:8px">🍲</div>
+    <div style="text-align:center;margin-top:8px">${mascot("happy", 120, "bounce")}</div>
     <h2 style="text-align:center;margin:6px 0 4px">Welcome to ${esc(APP())}</h2>
     <div class="small-print" style="text-align:center;margin:0 0 16px">Food that sounds good — and fits your rules.</div>
     <div class="welcome-list">

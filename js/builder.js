@@ -120,19 +120,16 @@ function mealCounterHTML() {
   const { ms, g, kcal, noK, plates, hasK } = platesToday(), view = S.mealView || "both";
   const showPlates = view !== "numbers", showNums = view !== "plates";
   const full = plates >= g - 0.01;
-  const dots = Array.from({ length: Math.max(g, Math.ceil(plates - 0.01)) }, (_, i) => {
-    const f = Math.max(0, Math.min(1, plates - i));
-    return `<span class="mc-dot ${f >= 1 ? "on" : f > 0 ? "part" : ""}" style="--f:${f}"><i>${f > 0 ? "🍽️" : ""}</i></span>`;
-  }).join("");
+  const dots = Array.from({ length: Math.max(g, Math.ceil(plates - 0.01)) }, (_, i) => plateHTML(i, Math.max(0, Math.min(1, plates - i)))).join("");
   const pl = Math.round(plates * 10) / 10;
   const plateTxt = S.kcalGoal ? `<b>${pl} of ${g} plates</b>` : `<b>${ms.length} of ${g}</b> meals`;
   const numTxt = S.kcalGoal ? `<b>${fmtKcal(kcal)} of ${fmtKcal(S.kcalGoal)} cal</b>` : hasK ? `<b>≈ ${fmtKcal(kcal)} cal</b> today` : "";
   const left = g - plates;
-  const msg = !ms.length ? "Small meals count — every bite helps" : full ? "You hit your goal today 💛" : left <= 1 ? "Almost there — one more small plate" : S.kcalGoal ? "Every bite fills a plate" : `${Math.ceil(left)} more small meals today`;
+  const msg = !ms.length ? dayPick(WORDS.platesEmpty) : full ? dayPick(WORDS.platesFull) : left <= 1 ? dayPick(WORDS.platesAlmost) : S.kcalGoal ? dayPick(WORDS.platesSome) : `${Math.ceil(left)} more small meals today · ${dayPick(WORDS.platesSome)}`;
   const bar = !showPlates && S.kcalGoal ? `<div class="dc-bar" style="margin:2px 0 4px"><span style="width:${Math.min(100, kcal / S.kcalGoal * 100)}%;background:var(--accent)"></span></div>` : "";
   const parts = [showPlates ? plateTxt : "", showNums ? numTxt : ""].filter(Boolean).join(" · ");
   const mac = macrosToday();
-  return `<button class="meal-counter" id="mealCounter">${showPlates ? `<div class="mc-dots">${dots}</div>` : bar}
+  return `<button class="meal-counter ${full ? "all-full" : ""}" id="mealCounter">${!ms.length ? `<span class="mc-buddy">${mascot("happy", 46)}</span>` : full ? `<span class="mc-buddy">${mascot("cheer", 46)}</span>` : ""}${showPlates ? `<div class="mc-dots">${dots}</div>` : bar}
     <div class="mc-msg">${parts ? parts + " · " : ""}${msg}</div>
     ${showNums && mac.any ? `<div class="mc-macros"><span>💪 <b>${mac.p}g</b>${S.proteinGoal ? ` / ${S.proteinGoal}g` : ""} protein</span><span><b>${mac.f}g</b> fat</span><span><b>${mac.c}g</b> carbs</span></div>${S.proteinGoal ? `<div class="dc-bar" style="margin:6px 0 0;height:6px"><span style="width:${Math.min(100, mac.p / S.proteinGoal * 100)}%;background:#e0795a"></span></div>` : ""}` : ""}
     ${showNums && S.kcalGoal && noK ? `<div class="mc-note">${noK} meal${noK === 1 ? "" : "s"} without a calorie number counted as a full plate</div>` : ""}</button>`;
@@ -186,7 +183,7 @@ function todayGridHTML() {
   const ms = todaysMeals(); if (!ms.length) return "";
   return `<div class="today-head">Today</div><div class="today-grid">${ms.map(m => {
     const r = m.recipeId ? findRecipe(m.recipeId) : null;
-    const img = m.photoId && S.photoURL[m.photoId] ? `<img class="ph" src="${S.photoURL[m.photoId]}" alt="">` : r ? media(r) : `<div class="ph-fallback" style="background:linear-gradient(150deg,hsl(28 60% 40%),hsl(45 45% 18%))">🍽️</div>`;
+    const img = m.photoId && S.photoURL[m.photoId] ? `<img class="ph" src="${S.photoURL[m.photoId]}" alt="">` : r ? media(r) : `<div class="ph-fallback" style="--h:28">🍽️</div>`;
     const t = new Date(m.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
     return `<button class="today-tile" data-today="${m.id}">${img}<div class="shade"></div><div class="tt"><b>${esc(m.name)}</b><small>${t}${showKcal() && m.kcal ? ` · ${fmtKcal(m.kcal)} cal` : ""}${m.sit ? " · " + SIT[m.sit].e : ""}</small></div></button>`;
   }).join("")}</div>`;

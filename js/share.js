@@ -75,7 +75,7 @@ function openSharedPreview(r, code) {
   const k = kcalPerServing(r);
   const w = openSheet(`
     <h2>📥 A recipe was shared with you</h2>
-    <div class="share-card"><span class="share-e" style="background:linear-gradient(150deg,hsl(${r.hue} 70% 46%),hsl(${r.hue + 25} 55% 20%))">${esc(r.emoji)}</span>
+    <div class="share-card"><span class="share-e ph-fallback-ish" style="--h:${+r.hue || 28}">${esc(r.emoji)}</span>
       <div><b>${esc(r.title)}</b><small>${r.ingredients.length} ingredient${r.ingredients.length === 1 ? "" : "s"} · ${r.steps.length} step${r.steps.length === 1 ? "" : "s"}${r.time ? " · " + esc(r.time) : ""}${k && showKcal() ? ` · ${k.estimated ? "≈ " : ""}${fmtKcal(k.kcal)} cal` : ""}</small></div></div>
     ${ws.length ? `<div class="warnbox">⚠️ Heads up — this has ${ws.map(x => `<b>${esc(x.term)}</b> (${tierName[x.tier]})`).join(", ")}</div>` : ""}
     <div class="sec">Ingredients</div><ul class="ing">${r.ingredients.slice(0, 40).map(i => `<li>${esc(i)}</li>`).join("")}</ul>

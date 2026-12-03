@@ -93,7 +93,7 @@ function openFind(opts = {}) {
           const r = m.recipeId ? findRecipe(m.recipeId) : null;
           const when = new Date(m.at).toLocaleDateString(undefined, { month: "short", day: "numeric" });
           if (r) return row({ ...r, _src: "" }, `last ${when}${eatCount[r.id] > 1 ? ` · ${eatCount[r.id]}×` : ""}`);
-          return `<div class="f-row"><button class="f-main" data-fagain="${esc(m.id)}"><span class="f-img"><div class="ph-fallback" style="background:linear-gradient(150deg,hsl(28 60% 40%),hsl(45 45% 18%))">🍽️</div></span>
+          return `<div class="f-row"><button class="f-main" data-fagain="${esc(m.id)}"><span class="f-img"><div class="ph-fallback" style="--h:28">🍽️</div></span>
             <span class="f-txt"><b>${esc(m.name)}</b><small>last ${when}${m.kcal && showKcal() ? ` · ${fmtKcal(m.kcal)} cal` : ""}</small></span></button>
             <button class="f-add" data-fagain="${esc(m.id)}" aria-label="Log again">＋</button></div>`;
         }).join("");
@@ -101,7 +101,7 @@ function openFind(opts = {}) {
       const keep = listKeepers().slice(0, 8), want = listWant().slice(0, 8);
       if (keep.length) html += `<div class="sec">⭐ Keepers</div>` + keep.map(r => row({ ...r, _src: "" }, triedSub(r))).join("");
       if (want.length) html += `<div class="sec">❤️ Want to try</div>` + want.map(r => row({ ...r, _src: "" }, "")).join("");
-      if (!html) html = `<div class="empty" style="padding:30px 10px"><span class="big">🔎</span>Type a recipe name, an ingredient (like “gnocchi”) or a brand.</div>`;
+      if (!html) html = buddyEmpty("Type a recipe name, an ingredient (like “gnocchi”) or a brand.", "happy", 84);
     } else {
       const qWords = [...new Set(raw.split(" ").filter(x => x.length > 1).map(stemW))];
       const hits = cands.map(c => {
@@ -113,7 +113,7 @@ function openFind(opts = {}) {
       }).filter(Boolean).sort((a, b) => b.s - a.s);
       // meals she logged by name (not from a recipe) — "Mom's mac and cheese"
       const pastNamed = recentEats(200).filter(m => !m.recipeId && qWords.every(qq => normTxt(m.name + " " + (m.ingredients || []).join(" ")).split(" ").map(stemW).some(w => w.startsWith(qq) || (qq.length >= 4 && nearWord(qq, w)))));
-      if (pastNamed.length) html += `<div class="sec">You've logged</div>` + pastNamed.slice(0, 6).map(m => `<div class="f-row"><button class="f-main" data-fagain="${esc(m.id)}"><span class="f-img"><div class="ph-fallback" style="background:linear-gradient(150deg,hsl(28 60% 40%),hsl(45 45% 18%))">🍽️</div></span>
+      if (pastNamed.length) html += `<div class="sec">You've logged</div>` + pastNamed.slice(0, 6).map(m => `<div class="f-row"><button class="f-main" data-fagain="${esc(m.id)}"><span class="f-img"><div class="ph-fallback" style="--h:28">🍽️</div></span>
             <span class="f-txt"><b>${esc(m.name)}</b><small>last ${new Date(m.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}${m.kcal && showKcal() ? ` · ${fmtKcal(m.kcal)} cal` : ""}</small></span></button>
             <button class="f-add" data-fagain="${esc(m.id)}" aria-label="Log again">＋</button></div>`).join("") + (hits.length ? `<div class="sec">Recipes</div>` : "");
       const vis = [], hid = [];

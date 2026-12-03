@@ -34,7 +34,8 @@ async function toggleKeeper(id) {
   S.keepers.has(id) ? S.keepers.delete(id) : S.keepers.add(id);
   if (S.keepers.has(id) && S.nope.delete(id)) await DB.setKV("nope", [...S.nope]);
   await DB.setKV("keepers", [...S.keepers]);
-  toast(S.keepers.has(id) ? "⭐ Saved to Keepers" : keeperByRating(id) ? "Still a Keeper — you rated it 4★+" : "Removed from Keepers");
+  if (S.keepers.has(id)) celebrateKeeper();
+  else toast(keeperByRating(id) ? "Still a Keeper — you rated it 4★+" : "Removed from Keepers");
 }
 async function toggleNope(id) {
   if (S.nope.has(id)) { S.nope.delete(id); toast("Back in your feed 👍"); }
@@ -95,7 +96,7 @@ function openNopeList() {
     const items = listNope();
     $("#npBody", w).innerHTML = `<h2>👎 Not for me</h2>
       <div class="small-print" style="margin:-8px 0 12px">Hidden from your feed and Cravings. They still show in 🔎 Find. Tap <b>Bring back</b> if you change your mind.</div>
-      ${items.length ? items.map(r => `<div class="f-row"><button class="f-main" data-np-open="${esc(r.id)}"><span class="f-img">${media(r)}</span><span class="f-txt"><b>${esc(r.title)}</b></span></button><button class="btn small" data-np-back="${esc(r.id)}">Bring back</button></div>`).join("") : `<div class="empty" style="padding:24px 10px"><span class="big">👍</span>Nothing hidden.</div>`}`;
+      ${items.length ? items.map(r => `<div class="f-row"><button class="f-main" data-np-open="${esc(r.id)}"><span class="f-img">${media(r)}</span><span class="f-txt"><b>${esc(r.title)}</b></span></button><button class="btn small" data-np-back="${esc(r.id)}">Bring back</button></div>`).join("") : buddyEmpty("Nothing hidden — everything's welcome here.", "happy", 76)}`;
     $$("[data-np-back]", w).forEach(b => b.onclick = async () => { await toggleNope(b.dataset.npBack); paint(); render(); });
     $$("[data-np-open]", w).forEach(b => b.onclick = () => { w.close(); openRecipe(b.dataset.npOpen); });
   };

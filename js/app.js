@@ -9,7 +9,7 @@ const S = {
   userRecipes: [], meals: [], checkins: [], labs: [],
   photoURL: {},           // photoId -> object URL
   crave: { moods: new Set(), effort: "any" },
-  feedMode: "mine", disc: { q: "", cat: "All" }, feedLimit: 50,
+  feedMode: "mine", disc: { q: "", cat: "All" }, feedLimit: 50, mealtime: "all",
   trackRange: 30,
   ing: {},                // personal ingredient notebook: name -> { status: good|ok|bad|unsure, note, at }
   mealGoal: 5,
@@ -202,6 +202,14 @@ function bindNudges(root) {
 function feedSeg() {
   return `<div class="seg" id="feedSeg"><button data-f="mine" class="${S.feedMode === "mine" ? "on" : ""}">💛 For you</button><button data-f="discover" class="${S.feedMode === "discover" ? "on" : ""}">🌍 Discover</button></div>`;
 }
+// Breakfast / Lunch / Dinner / Snacks chips: re-render but keep the chip row where her thumb is.
+function bindMealtimeChips(rerender) {
+  $$("#mtChips [data-mt]").forEach(b => b.onclick = () => {
+    const row = $("#mtChips"), before = row.getBoundingClientRect().top;
+    S.mealtime = b.dataset.mt; S.feedLimit = 50; S.disc.all = false;
+    Promise.resolve(rerender()).then(() => { const r2 = $("#mtChips"); if (r2) window.scrollBy(0, r2.getBoundingClientRect().top - before); });
+  });
+}
 function bindFeedSeg() { $$("#feedSeg button").forEach(b => b.onclick = () => { S.feedMode = b.dataset.f; render(); window.scrollTo(0, 0); }); }
 
 function renderFeed() {
@@ -212,7 +220,8 @@ function renderFeed() {
   const starAvg = {}; S.meals.forEach(m => { if (m.recipeId && m.stars) (starAvg[m.recipeId] = starAvg[m.recipeId] || []).push(m.stars); });
   const fav = x => { const a = starAvg[x.r.id]; return a && a.reduce((p, q) => p + q, 0) / a.length >= 4 ? 1 : 0; };
   const up = arr => dailyShuffle(arr).sort((p, q) => fav(q) - fav(p));
-  const ordered = [...up(loved), ...up(rest)];
+  const ordered = [...up(loved), ...up(rest)].filter(x => fitsMealtime(x.r, S.mealtime));
+  const mtNow = MEALTIMES.find(m => m.id === S.mealtime);
   $("#view").innerHTML = `
     <div class="top">
       <div><h1>${greeting()}${S.name ? ", " + esc(S.name) : ""}</h1><div class="sub">${dayPick(WORDS.sub)}</div></div>
@@ -227,6 +236,7 @@ function renderFeed() {
     ${nudgesHTML()}
     ${buildCardHTML()}
     ${feedSeg()}
+    ${mealtimeChipsHTML(S.mealtime)}
     <div class="feed">
       ${ordered.slice(0, S.feedLimit).map(({ r, j }) => `
         <div class="card" data-id="${esc(r.id)}">
@@ -235,9 +245,10 @@ function renderFeed() {
           <div class="meta"><h2>${esc(r.title)}</h2><div class="pills">${pillsFor(r, j)}</div></div>
           ${isKeeper(r.id) ? `<span class="keep-badge big">⭐ Keeper</span>` : tried(r.id) ? `<span class="keep-badge big tried">✅ Tried</span>` : ""}
           <button class="heart" data-fav="${esc(r.id)}" aria-label="Want to try">${S.favs.has(r.id) ? "❤️" : "🤍"}</button>
-        </div>`).join("") || buddyEmpty(`Nothing fits the current food rules.${S.flare ? "<br>Try turning Flare mode off, or add more flare-safe recipes." : ""}`)}
+        </div>`).join("") || buddyEmpty(mtNow ? `No ${mtNow.label.toLowerCase()} recipes fit the current food rules.<br>Tap <b>All</b> to see everything.` : `Nothing fits the current food rules.${S.flare ? "<br>Try turning Flare mode off, or add more flare-safe recipes." : ""}`)}
     </div>
     ${ordered.length > S.feedLimit ? `<div class="feed-more" id="feedMore">Loading more… (${S.feedLimit} of ${ordered.length})</div>` : ordered.length > 50 ? `<div class="small-print" style="text-align:center;margin:16px 0">That's all ${ordered.length} — use 🔎 Find to search</div>` : ""}`;
+  bindMealtimeChips(renderFeed);
   bindFlare(); bindNudges($("#view")); bindFeedSeg(); bindBuildBits(); bindHydration(); bindTodayGrid(); bindFindBar();
   $$("[data-medn]").forEach(b => b.onclick = openMeds);
   // load 50 more when she scrolls near the bottom
@@ -274,7 +285,7 @@ async function renderDiscover() {
   const fits = all.map(r => ({ r, j: judge(r, S.rules, S.flare, S.ing) })).filter(x => !x.j.blocked);
   const cats = ["All", ...[...new Set(fits.map(x => x.r.category).filter(Boolean))].sort()];
   const q = S.disc.q.trim().toLowerCase();
-  let shown = fits.filter(x => (S.disc.cat === "All" || x.r.category === S.disc.cat) && (!q || (x.r.title + " " + x.r.ingredients.join(" ") + " " + x.r.area).toLowerCase().includes(q)));
+  let shown = fits.filter(x => fitsMealtime(x.r, S.mealtime) && (S.disc.cat === "All" || x.r.category === S.disc.cat) && (!q || (x.r.title + " " + x.r.ingredients.join(" ") + " " + x.r.area).toLowerCase().includes(q)));
   if (S.disc.seed == null) S.disc.seed = Number(todayKey().replace(/-/g, ""));
   shown = seededShuffle(shown, S.disc.seed).sort((a, b) => b.j.loved - a.j.loved);
   const total = shown.length;
@@ -282,13 +293,14 @@ async function renderDiscover() {
   if (more) shown = shown.slice(0, LIMIT);
   v.innerHTML = head + `
     <input class="input" id="dq" placeholder="🔎 Search (chicken, soup, rice…)" value="${esc(S.disc.q)}" style="margin-bottom:12px">
+    ${mealtimeChipsHTML(S.mealtime)}
     <div class="chips" style="flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px;margin-bottom:10px">${cats.map(c => `<button class="chip ${S.disc.cat === c ? "on" : ""}" data-cat="${esc(c)}" style="white-space:nowrap">${esc(c)}</button>`).join("")}</div>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px"><div class="small-print" style="margin:0">${total} of ${all.length} recipes fit your rules</div><button class="btn small" id="dShuffle">🔀 Shuffle</button></div>
     <div class="grid">${shown.map(({ r }) => tileHTML(r)).join("")}</div>
     ${more ? `<div class="actions"><button class="btn ghost" id="dmore">Show all ${total}</button></div>` : ""}
     ${total ? "" : buddyEmpty("Nothing matches that — try another word.")}
     <div class="small-print" style="text-align:center;margin-top:18px">Recipes & photos from <a href="https://www.themealdb.com" target="_blank" style="color:var(--ink-3)">TheMealDB</a> · food groups are auto-guessed, double-check them</div>`;
-  bindFlare(); bindFeedSeg(); bindTiles();
+  bindFlare(); bindFeedSeg(); bindTiles(); bindMealtimeChips(renderDiscover);
   $$("[data-cat]").forEach(b => b.onclick = () => { S.disc.cat = b.dataset.cat; S.disc.all = false; renderDiscover(); });
   const dq = $("#dq"); let t;
   dq.oninput = () => { clearTimeout(t); t = setTimeout(() => { S.disc.q = dq.value; S.disc.all = false; renderDiscover(); const n = $("#dq"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 350); };
@@ -387,14 +399,16 @@ function openRecipe(id) {
   const j = r.storeBought ? judgeSnack(r) : judge(r, S.rules, S.flare, S.ing);
   const st = recipeStats(id);
   const hitWords = j.cautions;
-  const ingHTML = (r.ingredients || []).map((i, idx) => {
+  const ingRow = ({ line: i, idx, text, step }) => {
     const lk = r.linked && r.linked[i];
     const brandBtn = r.restaurant || r.storeBought ? "" : `<button class="ing-link ${lk ? "on" : ""}" data-link="${idx}" aria-label="use my brand">🏷</button>`;
     const brandLine = lk ? `<small class="ing-brand">🏷 ${esc(productLabel(lk))}${lk.kcal100 ? "" : " · no calories on file"}</small>` : "";
     const hit = hitWords.some(t => recipeMatches({ title: "", ingredients: [i], groups: [] }, t));
     const c = canonIngredient(i), fm = c ? formOf(r, i) : "", e = c ? ((fm && S.ing[c + "|" + fm]) || S.ing[c]) : null, st = e ? e.status : null;
-    return `<li class="${hit ? "hit" : ""} ${c ? "rateable" : ""}" ${c ? `data-rate="${esc(c)}" data-form="${fm}"` : ""}>${st ? `<span class="ing-dot">${ING_STATUS[st].e}</span>` : hit ? "⚠️ " : ""}<span class="ing-txt">${esc(i)}${brandLine}</span>${c ? `<span class="ing-tap">${st ? "" : "rate"}</span>` : ""}${brandBtn}</li>`;
-  }).join("");
+    return `<li class="${hit ? "hit" : ""} ${c ? "rateable" : ""}" ${c ? `data-rate="${esc(c)}" data-form="${fm}"` : ""}>${st ? `<span class="ing-dot">${ING_STATUS[st].e}</span>` : hit ? "⚠️ " : ""}<span class="ing-txt">${esc(text)}${step ? ` <button class="ing-step" data-step="${step}">step ${step}</button>` : ""}${brandLine}</span>${c ? `<span class="ing-tap">${st ? "" : "rate"}</span>` : ""}${brandBtn}</li>`;
+  };
+  const ingHTML = ingredientGroups(r).map(g => (g.section ? `<li class="ing-sec">${esc(prettySection(g.section))}</li>` : "") + g.items.map(ingRow).join("")).join("");
+  const howTos = r.restaurant || r.storeBought ? "" : missingHowTo(r).map(howToHTML).join("");
   const statsLine = st.count
     ? `<div class="stats-line">Made <b>${st.count}×</b>${st.avg ? ` · <b>${st.avg.toFixed(1)}★</b> avg` : ""}${st.satTotal ? ` · sat well <b>${st.satFine}/${st.satTotal}</b> times` : ""}</div>` : "";
   const notes = st.meals.filter(m => m.stars || m.note || m.photoId).map(noteHTML).join("");
@@ -416,7 +430,7 @@ function openRecipe(id) {
         <button class="chip ${isNope(id) ? "on" : ""}" id="nopeBtn">${isNope(id) ? "👎 Not for me · undo" : "👎 Not for me"}</button>
       </div>
       <div class="sec">${r.storeBought ? "Ingredients (from the label)" : r.restaurant ? "What's in it" : "Ingredients"} <span class="sec-hint">tap to rate${r.restaurant || r.storeBought ? "" : " · 🏷 = use my brand"}</span></div><ul class="ing">${ingHTML}</ul>
-      ${(r.steps || []).length ? `<div class="sec">${r.restaurant ? "Ordering tips" : "Steps"}</div><ol class="steps">${r.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}
+      ${(r.steps || []).length ? `<div class="sec">${r.restaurant ? "Ordering tips" : "Steps"}</div>${howTos}<ol class="steps">${r.steps.map((s, k) => `<li id="step-${k + 1}">${stepHTML(s)}</li>`).join("")}</ol>` : ""}
       ${r.tip ? `<div class="tipbox">💡 ${esc(r.tip)}</div>` : ""}
       ${(r.notes || []).length ? `<ul class="rd-notes">${r.notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
       ${r.storage ? `<div class="small-print">🧊 <b>Storing leftovers:</b> ${esc(r.storage)}</div>` : ""}
@@ -438,6 +452,12 @@ function openRecipe(id) {
   $("#nopeBtn", w).onclick = async () => { const was = isNope(id); await toggleNope(id); render(); if (!was) w.close(); else { w.close(); openRecipe(id); } };
   $("#shareBtn", w).onclick = () => shareRecipe(r);
   $$("[data-link]", w).forEach(b => b.onclick = e => { e.stopPropagation(); openLinkIngredient(r, r.ingredients[+b.dataset.link], () => { w.close(); render(); openRecipe(id); }); });
+  $$("[data-step]", w).forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    const li = $("#step-" + b.dataset.step, w); if (!li) return;
+    li.scrollIntoView({ behavior: "smooth", block: "center" });
+    li.classList.remove("flash"); void li.offsetWidth; li.classList.add("flash");
+  });
   $$("[data-rate]", w).forEach(li => li.onclick = () => openRateIngredient(li.dataset.rate, () => { w.close(); render(); openRecipe(id); }, li.dataset.form));
   $("#ateBtn", w).onclick = async () => { if (r.fromMealDB) { await saveToMine(r); render(); } openAte(findRecipe(id)); };
   if ($("#recPhoto", w)) $("#recPhoto", w).onchange = async e => {
@@ -655,6 +675,7 @@ function openRecipeEditor(existing, opts = {}) {
       ${rest ? "" : `<button type="button" class="btn small" id="rScan" style="margin-top:8px">📷 Scan an ingredient</button> <span class="small-print" id="rScanN">${Object.keys(r.linked || {}).length ? Object.keys(r.linked).length + " scanned" : ""}</span>`}</div>
     <div class="field"><label>${rest ? "How you order it / tips (optional)" : "Steps — one per line"}</label><textarea class="input" id="rSteps" rows="6">${esc(r.steps.join("\n"))}</textarea></div>
     <div class="field"><label>Tip (optional)</label><input class="input" id="rTip" value="${esc(r.tip)}"></div>
+    <div class="field"><label>Good for</label><div class="chips" id="mtPick">${(mt => MEALTIMES.map(m => `<button type="button" class="chip ${mt.includes(m.id) ? "on" : ""}" data-mtp="${m.id}">${m.emoji} ${m.short || m.label}</button>`).join(""))(r.title ? mealTypesOf(r) : [])}</div></div>
     <div class="field"><label>Food groups in it</label>${groupChips(r.groups)}</div>
     <div class="actions"><button class="btn primary" id="rSave">Save recipe</button></div>`);
   const edLinks = { ...(r.linked || {}) };
@@ -668,7 +689,7 @@ function openRecipeEditor(existing, opts = {}) {
     toast("Filled in ✨ give it a quick look");
   });
   if ($("#rScan", w)) $("#rScan", w).onclick = () => scanIntoEditor($("#rIng", w), edLinks, () => { $("#rScanN", w).textContent = Object.keys(edLinks).length + " scanned"; $("#rIng", w).dispatchEvent(new Event("input")); });
-  bindChips(w); bindChips(w, "#moodChips");
+  bindChips(w); bindChips(w, "#moodChips"); bindChips(w, "#mtPick");
   $$("#effSeg button", w).forEach(b => b.onclick = () => { effort = b.dataset.e; $$("#effSeg button", w).forEach(x => x.classList.toggle("on", x === b)); });
   $("#rPhoto", w).onchange = e => { photoFile = e.target.files[0]; if (photoFile) $("#pp", w).firstChild.replaceWith(Object.assign(document.createElement("img"), { src: URL.createObjectURL(photoFile) })); };
   const lines = id => $(id, w).value.split("\n").map(s => s.trim()).filter(Boolean);
@@ -686,6 +707,8 @@ function openRecipeEditor(existing, opts = {}) {
     const rec = { ...r, id: r.id || "u_" + uid(), title, emoji: $("#rEmoji", w).value.trim() || "🍽️",
       moods: $$("#moodChips .chip.on", w).map(c => c.dataset.m), effort, time: $("#rTime", w).value.trim(), servings: $("#rServ", w).value.trim(), kcal: (k => k > 0 && k < 10000 ? k : null)(parseInt(($("#rKcal", w).value || "").replace(/[^\d]/g, ""), 10)), kcalEstimated: false,
       ingredients: lines("#rIng"), linked: Object.fromEntries(Object.entries(edLinks).filter(([l]) => lines("#rIng").includes(l))), steps: lines("#rSteps"), tip: $("#rTip", w).value.trim(), groups: chosenGroups(w), createdAt: r.createdAt || new Date().toISOString() };
+    const mtSel = $$("#mtPick .chip.on", w).map(c => c.dataset.mtp);
+    if (mtSel.length) rec.mealTypes = mtSel; else delete rec.mealTypes;
     if (!rec.storeBought) delete rec.matchExtra;   // rule-check text from linked products is rebuilt on the fly
     delete rec.builtIn;
     if (rest) { rec.restaurant = ($("#rRest", w)?.value || "").trim() || "Restaurant"; rec.effort = "order"; rec.time = ""; rec.emoji = rec.emoji === "🍽️" ? "🚗" : rec.emoji; }

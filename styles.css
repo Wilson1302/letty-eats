@@ -558,3 +558,18 @@ details.tbl td, details.tbl th { padding: 6px 4px; border-bottom: 1px solid var(
 .sheet.full { overflow-x: hidden; }
 .sheet.full:not(:has(> .hero)):not(:has(> .rp-actions)) { padding-left: 18px; padding-right: 18px; }
 .sheet.full > h2:first-child { margin-bottom: 18px; min-height: 40px; display: flex; align-items: center; }
+
+/* Breakfast / Lunch / Dinner / Snacks chips */
+.mt-chips { flex-wrap: nowrap; overflow-x: auto; margin: 0 0 14px; padding-bottom: 4px; scrollbar-width: none; }
+.mt-chips::-webkit-scrollbar { display: none; }
+.mt-chips { gap: 5px; }
+.mt-chips .chip { white-space: nowrap; flex: 0 0 auto; padding: 8px 10px; }
+.mt-now { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent, #d9822b); margin-left: 3px; vertical-align: middle; }
+
+/* recipe readability: ingredient sections, "step N" tags, labeled steps */
+.ing li.ing-sec { display: block; border: 0; padding: 14px 0 4px; font-weight: 800; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); background: none; }
+.ing-step { display: inline-block; margin-left: 6px; padding: 1px 8px; border: 0; border-radius: 999px; font: 600 11.5px/1.6 inherit; font-family: inherit; color: var(--ink-2); background: var(--surface-2); vertical-align: 1px; cursor: pointer; }
+.steps .step-sec { color: var(--accent); }
+.steps li { transition: background .3s; border-radius: 10px; }
+.steps li.flash { animation: stepflash 1.6s ease; }
+@keyframes stepflash { 0%, 40% { background: color-mix(in srgb, var(--accent) 22%, transparent); } 100% { background: transparent; } }

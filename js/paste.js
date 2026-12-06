@@ -19,7 +19,7 @@
   function parseRecipeText(text) {
     const raw = String(text || "").replace(/\r/g, "").split("\n").map(s => s.trim());
     const out = { ingredients: [], steps: [], servings: "", time: "", title: "" };
-    let mode = null, sawHeader = false, ended = false;
+    let mode = null, sawHeader = false, ended = false, sub = "";
     const loose = [];
     for (const l0 of raw) {
       if (!l0) continue;
@@ -28,15 +28,18 @@
       const tm = l0.match(/^(total( time)?|ready in|time)\s*:?\s*(.+)$/i);
       if (tm && /\d/.test(tm[3])) { out.time = out.time || tm[3].replace(/\s+/g, " ").trim(); continue; }
       if (/^(prep|cook)( time)?\s*:?\s*\d/i.test(l0)) continue;
-      if (ING_H.test(l0)) { mode = "ing"; sawHeader = true; ended = false; continue; }
+      if (ING_H.test(l0)) { sub = ""; mode = "ing"; sawHeader = true; ended = false; continue; }
       if (STEP_H.test(l0)) { mode = "step"; sawHeader = true; ended = false; continue; }
       if (END_H.test(l0)) { if (sawHeader) ended = true; mode = null; continue; }
       if (ended) continue;
       const l = clean(l0);
       if (!l || JUNK.test(l)) continue;
-      // short sub-headers like "For the sauce:" — skip
-      if (/:$/.test(l) && l.length < 40 && !/\d/.test(l)) continue;
-      if (mode === "ing") out.ingredients.push(l);
+      // short sub-headers like "For the sauce:" become a section label on the lines under them ("Sauce: 1/4 cup honey")
+      if (/:$/.test(l) && l.length < 40 && !/\d/.test(l)) {
+        if (mode === "ing") { const n = l.replace(/:$/, "").replace(/^for (the )?/i, "").trim(); sub = n ? n[0].toUpperCase() + n.slice(1) : ""; }
+        continue;
+      }
+      if (mode === "ing") out.ingredients.push(sub && !/^[A-Za-z ]{2,25}:\s/.test(l) ? sub + ": " + l : l);
       else if (mode === "step") out.steps.push(l);
       else loose.push(l);
     }

@@ -168,9 +168,13 @@
 "1 tsp oil for skillet"
 ],
 "steps": [
-"Mix flour, sugar, baking powder, baking soda and salt. Whisk buttermilk, egg and butter separately.",
-"Fold wet into dry just until combined; rest 5 minutes.",
-"Oil a skillet over medium heat. Cook 1/4-cup portions about 2 minutes per side until browned and no wet batter remains; makes about nine pancakes."
+"In a medium bowl, stir together the flour, sugar, baking powder, baking soda and salt.",
+"In a second bowl, whisk the buttermilk, egg and melted butter until smooth.",
+"Pour the wet mixture into the dry one. Stir gently with a spoon just until no dry flour shows. Small lumps are fine; overmixing makes tough pancakes.",
+"Let the batter rest 5 minutes while you heat a large skillet over medium heat.",
+"Rub the skillet with a little of the oil. Pour in 1/4 cup of batter per pancake, leaving room between them.",
+"Cook about 2 minutes, until bubbles pop on top and the edges look dry. Flip and cook 1–2 minutes more, until golden underneath and no wet batter shows when you peek at the side.",
+"Move to a plate and repeat with the rest of the batter, adding a little more oil as needed. Makes about 9 pancakes."
 ],
 "tip": "Avoid pressing pancakes after flipping; it makes them dense.",
 "category": "01 Breakfast and brunch",
@@ -339,9 +343,12 @@
 "1/2 tsp vanilla"
 ],
 "steps": [
-"Stir oats, milk, yogurt and vanilla in a covered container.",
-"Fold in peaches and refrigerate 8 hours or overnight.",
-"Stir, divide into two portions and eat cold."
+"Drain the canned peaches and chop them into small, bite-size pieces.",
+"In a container with a lid (or two jars), stir together the oats, milk, yogurt and vanilla until evenly mixed.",
+"Gently stir in the chopped peaches.",
+"Cover and refrigerate at least 8 hours or overnight. The oats soak up the liquid and turn soft.",
+"In the morning, give it a good stir. If it's thicker than you like, splash in a little more milk.",
+"Divide into two portions and eat cold."
 ],
 "tip": "Total time includes chilling; use within 3 days.",
 "category": "01 Breakfast and brunch",
@@ -1035,9 +1042,13 @@
 "1/2 tsp dried thyme"
 ],
 "steps": [
-"Brown beef in oil in a heavy pot over medium-high heat, about 8 minutes.",
-"Add onion and tomato paste; cook 3 minutes. Add broth and thyme; cover and simmer gently 90 minutes.",
-"Add carrots and potatoes; simmer 35–45 minutes until beef is fork-tender and vegetables are cooked."
+"Pat the beef cubes dry with a paper towel so they brown instead of steam.",
+"Heat the oil in a large heavy pot or Dutch oven over medium-high heat. Add the beef in a single layer and cook about 8 minutes, turning a few times, until browned on most sides.",
+"Turn the heat down to medium. Add the onion and tomato paste and stir for about 3 minutes, until the onion starts to soften.",
+"Pour in the broth and add the thyme. Scrape the bottom of the pot with a wooden spoon to loosen the browned bits; they add a lot of flavor.",
+"Bring it to a gentle bubble, then turn the heat to low, cover, and simmer 90 minutes. Peek every 30 minutes and stir; it should barely bubble, not boil hard.",
+"Add the carrots and potatoes. Cover and simmer 35–45 minutes more, until a fork slides easily into the beef and the vegetables are soft.",
+"Taste and add a pinch of salt if needed, then serve."
 ],
 "tip": "If liquid runs low, add water 1/4 cup at a time; tenderness takes longer than minimum safe temperature.",
 "category": "02 Soups and stews",
@@ -1643,9 +1654,12 @@
 "1/2 tsp salt"
 ],
 "steps": [
-"Heat oven to 400°F; line a sheet pan.",
-"Combine all ingredients gently and shape into four mini loaves about 1.5 inches thick.",
-"Bake 23–28 minutes until each loaf reaches 165°F; rest 5 minutes."
+"Heat the oven to 400°F. Line a sheet pan with parchment paper or foil.",
+"In a large bowl, stir together the egg, milk, oats, garlic powder and salt. Let it sit 2–3 minutes so the oats soften.",
+"Add the ground turkey and chopped spinach. Mix gently with clean hands or a fork just until combined; squeezing too much makes them dense.",
+"Divide the mixture into 4 equal portions. Shape each into a small loaf about 1.5 inches thick and set them on the pan with space between.",
+"Bake 23–28 minutes, until the tops are browned and the center of each loaf reaches 165°F on a meat thermometer.",
+"Let them rest 5 minutes before serving so they stay juicy."
 ],
 "tip": "Oats replace breadcrumbs here, but use appropriately labeled oats if avoiding gluten.",
 "category": "03 Chicken and turkey mains",
@@ -2193,9 +2207,12 @@
 "1/2 tsp salt"
 ],
 "steps": [
-"Brown beef in a covered skillet, breaking it up; drain excess fat.",
-"Stir in rice, tomatoes with juice, broth and seasonings; bring to a boil.",
-"Cover on low heat 18–22 minutes until rice is tender and beef reaches 160°F. Rest 5 minutes."
+"Put the ground beef in a large skillet that has a lid. Cook over medium-high heat, breaking it into small crumbles with a spoon, about 6–8 minutes, until no pink remains.",
+"Tilt the pan and spoon out any extra fat.",
+"Stir in the dry rice, the tomatoes with their juice, the broth, cumin, chili powder and salt.",
+"Bring it to a boil, then turn the heat to low and put the lid on.",
+"Cook 18–22 minutes without lifting the lid, until the rice is tender and the liquid is soaked up. The beef should read 160°F.",
+"Turn off the heat and let it sit, covered, 5 minutes. Fluff with a fork and serve."
 ],
 "tip": "Use mild paprika instead of chili powder if avoiding heat.",
 "category": "04 Beef pork and lamb",
@@ -2870,9 +2887,12 @@
 "1/2 tsp salt"
 ],
 "steps": [
-"Heat oven to 400°F. Toss beans with half the oil and salt; roast on a sheet pan 10 minutes.",
-"Add salmon, coat with remaining oil, lemon and dill.",
-"Roast 12–18 minutes until salmon reaches 145°F and beans are tender."
+"Heat the oven to 400°F.",
+"On a sheet pan, toss the green beans with half the oil and half the salt. Spread them out in one layer.",
+"Roast the beans 10 minutes by themselves; they take longer than the salmon.",
+"Meanwhile, pat the salmon dry and check for small bones by running your finger along the top; pull any out.",
+"Push the beans to the sides of the pan and lay the salmon in the middle, skin side down. Brush the salmon with the rest of the oil, then drizzle with the lemon juice and sprinkle with the dill and remaining salt.",
+"Roast 12–18 minutes, until the salmon flakes easily with a fork and reads 145°F in the thickest part, and the beans are tender."
 ],
 "tip": "Remove any pin bones before cooking.",
 "category": "05 Fish and seafood",
@@ -3769,9 +3789,15 @@
 "1/2 tsp salt"
 ],
 "steps": [
-"Boil potatoes until soft, 15–20 minutes; drain, reserving 1/4 cup water, and mash with half the salt.",
-"Cook mushrooms and carrot in oil 10 minutes. Mix cornstarch into broth; add with lentils, thyme and remaining salt; simmer until thick.",
-"Transfer to a 2-quart dish, top with mash and bake at 400°F for 20 minutes until center reaches 165°F."
+"Put the potatoes in a pot and cover with cold water. Bring to a boil, then cook 15–20 minutes, until a fork slides in easily.",
+"Before draining, scoop out 1/4 cup of the cooking water and set it aside. Drain the potatoes.",
+"Mash the potatoes with half the salt, adding the saved water a little at a time until smooth.",
+"Heat the oven to 400°F.",
+"Warm the oil in a large skillet over medium heat. Add the mushrooms and carrot and cook about 10 minutes, stirring now and then, until soft.",
+"In a cup, stir the cornstarch into the broth until no lumps are left.",
+"Add the broth mixture, lentils, thyme and the rest of the salt to the skillet. Simmer 3–5 minutes, stirring, until it thickens like gravy.",
+"Spoon the filling into a 2-quart baking dish and spread the mashed potatoes evenly over the top.",
+"Bake 20 minutes, until the edges bubble and the center is hot (165°F). Let it cool 5 minutes before serving."
 ],
 "tip": "Use reserved potato water to loosen mash without adding dairy.",
 "category": "06 Vegetarian and vegan mains",
@@ -4563,9 +4589,13 @@
 "1 tbsp sesame seeds"
 ],
 "steps": [
-"Cook brown rice in water according to package, typically 35–45 minutes.",
-"Cook edamame according to package; steam carrots 3 minutes if desired.",
-"Mix soy sauce, vinegar and sesame oil; toss with rice, edamame and carrots. Add sesame seeds."
+"Rinse the brown rice in a strainer under cold water.",
+"Put the rice and water in a pot and bring to a boil. Turn the heat to low, cover, and cook about 35–45 minutes (check the package), until the water is soaked up and the rice is tender. Let it sit covered 5 minutes.",
+"While the rice cooks, cook the edamame as the package says, usually a few minutes in boiling water or the microwave. Drain.",
+"If you'd like the carrots soft instead of crunchy, steam the grated carrots 3 minutes (in a steamer basket, or covered in the microwave with a spoonful of water).",
+"Make the sauce: in a small bowl, whisk the soy sauce, rice vinegar and sesame oil together.",
+"Divide the rice among 4 bowls and top with the edamame and carrots.",
+"Drizzle the sauce over each bowl and sprinkle with sesame seeds."
 ],
 "tip": "The base version uses raw grated carrots unless the optional steaming step is chosen.",
 "category": "07 Pasta grains and noodle meals",
@@ -5349,9 +5379,12 @@
 "1 tsp honey"
 ],
 "steps": [
-"Whisk oil, lemon and honey.",
-"Divide spinach, chicken and peaches among plates.",
-"Drizzle with dressing and add almonds; serve immediately."
+"Make the dressing: in a small bowl or jar, whisk the olive oil, lemon juice and honey until blended.",
+"Wash and dry the spinach, then divide it among 4 plates.",
+"Slice the peaches into thin wedges.",
+"Top each plate of spinach with the sliced chicken and peaches.",
+"Drizzle the dressing over each salad and sprinkle with the chopped almonds.",
+"Serve right away, before the spinach wilts."
 ],
 "tip": "Almonds are explicit; omit for a nut-omission version only after checking other ingredients.",
 "category": "08 Sandwiches wraps and salads",
@@ -6519,9 +6552,13 @@
 "4 tbsp butter, softened"
 ],
 "steps": [
-"Heat oven to 375°F. Toss apples with lemon and cinnamon in an 8-inch square dish.",
-"Rub oats, flour, sugar and butter together to form crumbs.",
-"Scatter over apples and bake 35–40 minutes until fruit is tender and topping golden."
+"Heat the oven to 375°F.",
+"Put the sliced apples in an 8-inch square baking dish. Add the lemon juice and cinnamon and toss until the apples are coated. Spread them out evenly.",
+"Make the topping: in a bowl, combine the oats, flour and brown sugar. Add the softened butter.",
+"Rub the butter into the dry mix with your fingertips (or mash with a fork) until it looks like clumpy, damp crumbs.",
+"Scatter the topping evenly over the apples. Don't press it down.",
+"Bake 35–40 minutes, until the topping is golden and the apples are soft when poked with a knife and bubbling at the edges.",
+"Let it cool at least 10 minutes before serving; the fruit is very hot."
 ],
 "tip": "Contains oats as well as wheat flour; a gluten-free claim would require a reformulated recipe.",
 "category": "10 Desserts baking and smoothies",

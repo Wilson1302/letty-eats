@@ -573,3 +573,8 @@ details.tbl td, details.tbl th { padding: 6px 4px; border-bottom: 1px solid var(
 .steps li { transition: background .3s; border-radius: 10px; }
 .steps li.flash { animation: stepflash 1.6s ease; }
 @keyframes stepflash { 0%, 40% { background: color-mix(in srgb, var(--accent) 22%, transparent); } 100% { background: transparent; } }
+
+/* calories vs goal under the plates */
+.mc-kcal { margin-top: 8px; font-size: 15px; color: var(--ink-2); }
+.mc-kcal b { font-size: 20px; color: var(--ink); }
+.mc-setgoal { color: var(--accent); font-weight: 700; }

@@ -127,9 +127,11 @@ function mealCounterHTML() {
   const left = g - plates;
   const msg = !ms.length ? dayPick(WORDS.platesEmpty) : full ? dayPick(WORDS.platesFull) : left <= 1 ? dayPick(WORDS.platesAlmost) : S.kcalGoal ? dayPick(WORDS.platesSome) : `${Math.ceil(left)} more small meals today · ${dayPick(WORDS.platesSome)}`;
   const bar = !showPlates && S.kcalGoal ? `<div class="dc-bar" style="margin:2px 0 4px"><span style="width:${Math.min(100, kcal / S.kcalGoal * 100)}%;background:var(--accent)"></span></div>` : "";
-  const parts = [showPlates ? plateTxt : "", showNums ? numTxt : ""].filter(Boolean).join(" · ");
+  // Calories so far vs her daily goal, right under the plates: "320 / 1,500 cal" (or a prompt to set a goal).
+  const kcalLine = showNums ? `<div class="mc-kcal"><b>${fmtKcal(kcal)}</b> / ${S.kcalGoal ? `${fmtKcal(S.kcalGoal)} cal` : `<span class="mc-setgoal">set your daily calorie goal ›</span>`}</div>` : "";
+  const parts = [showPlates ? plateTxt : ""].filter(Boolean).join(" · ");
   const mac = macrosToday();
-  return `<button class="meal-counter ${full ? "all-full" : ""}" id="mealCounter">${!ms.length ? `<span class="mc-buddy">${mascot("happy", 46)}</span>` : full ? `<span class="mc-buddy">${mascot("cheer", 46)}</span>` : ""}${showPlates ? `<div class="mc-dots">${dots}</div>` : bar}
+  return `<button class="meal-counter ${full ? "all-full" : ""}" id="mealCounter">${!ms.length ? `<span class="mc-buddy">${mascot("happy", 46)}</span>` : full ? `<span class="mc-buddy">${mascot("cheer", 46)}</span>` : ""}${showPlates ? `<div class="mc-dots">${dots}</div>` : bar}${kcalLine}
     <div class="mc-msg">${parts ? parts + " · " : ""}${msg}</div>
     ${showNums && mac.any ? `<div class="mc-macros"><span>💪 <b>${mac.p}g</b>${S.proteinGoal ? ` / ${S.proteinGoal}g` : ""} protein</span><span><b>${mac.f}g</b> fat</span><span><b>${mac.c}g</b> carbs</span></div>${S.proteinGoal ? `<div class="dc-bar" style="margin:6px 0 0;height:6px"><span style="width:${Math.min(100, mac.p / S.proteinGoal * 100)}%;background:#e0795a"></span></div>` : ""}` : ""}
     ${showNums && S.kcalGoal && noK ? `<div class="mc-note">${noK} meal${noK === 1 ? "" : "s"} without a calorie number counted as a full plate</div>` : ""}</button>`;
